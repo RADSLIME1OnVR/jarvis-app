@@ -17,12 +17,12 @@ from PySide6.QtQml import QQmlApplicationEngine
 from .. import blips, history, mute, routines, state
 from ..apps import CONFIG, edit_config, load_config, set_setting
 from ..brain import SAVED, saved_model
-from ..main import usual_personality
 from ..memory import ChatMemory, Memory
-from ..personality import CLASSIC, TENNA
+from ..personality import CLASSIC
 from ..pc import DATA_HOME, WINDOWS
 from ..process import open_detached
 from ..screen import poses
+from ..themes import THEMES, become, usual_personality
 from ..update import undo_possible, version
 from . import places, settings
 
@@ -228,7 +228,7 @@ class Bridge(QObject):
             now = usual_personality()
         except RuntimeError:
             now = CLASSIC
-        return {TENNA: "Act like Tenna from Deltarune.", CLASSIC: "Act like Jarvis from Iron Man."}.get(now, f"You picked your own: {now.name}.")
+        return next((f"Act like {t.acts_like}." for t in THEMES.values() if t.personality == now), f"You picked your own: {now.name}.")
 
     @Property("QVariantMap", notify=changed)
     def pictures(self) -> dict:
@@ -246,14 +246,7 @@ class Bridge(QObject):
     @Slot(str)
     def becomes(self, theme: str) -> None:
         """The whole theme: his look, his voice and his character."""
-
-        def change() -> None:
-            set_setting("theme", theme)
-            set_setting("animated", "true")
-            if theme == "tenna":
-                set_setting("voice", "blips")
-
-        self._try(change)
+        self._try(lambda: become(theme))
 
     @Slot(str, result="QVariantList")
     def table(self, section: str) -> list:

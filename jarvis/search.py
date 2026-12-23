@@ -91,6 +91,13 @@ def open_site(name: str, browser: App | None = None) -> str:
     return f"Going to {name}." if address else f"Searching the web for {name}."
 
 
+def open_result(link: str) -> None:
+    """Open a page in the usual browser and bring it to the front."""
+    _open_link(link)
+    if usual := _default_browser():
+        switch_to(usual)
+
+
 def _open_link(link: str) -> None:
     open_path(link)
 

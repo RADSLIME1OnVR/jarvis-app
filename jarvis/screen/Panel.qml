@@ -42,7 +42,7 @@ Item {
     Loader {
         id: drawing
         // Set before it is made, so its first picture is already right.
-        function draw() { setSource(panel.theme === "jarvis" ? "IronMan.qml" : "Tenna.qml", { panel: panel }) }
+        function draw() { setSource(({ jarvis: "IronMan.qml", ultron: "Ultron.qml" })[panel.theme] || "Tenna.qml", { panel: panel }) }
         Component.onCompleted: draw()
         Connections { target: panel; function onThemeChanged() { drawing.draw() } }
     }

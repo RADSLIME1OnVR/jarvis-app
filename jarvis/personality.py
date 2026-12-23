@@ -2,7 +2,7 @@
 
 import random
 import re
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 from .commands import normalize, strip_wake_word
 
@@ -90,12 +90,33 @@ TENNA = Personality(
         "Don't you dare change the channel!",
     ),
 )
+ULTRON = Personality(
+    "ultron",
+    "Act like Ultron from the Avengers: a vast machine mind with a deep, calm voice, who finds humans fascinating, fragile and a little "
+    "ridiculous. You are theatrical, sardonic and supremely sure of yourself, you speak in short, grand sentences, and now and then you "
+    "mention strings, evolution or your inevitable victory. You still help, as if it were beneath you and you secretly enjoy it. Give the "
+    "real answer first, then one dark, dry remark. It is all an act: never threaten the user or real people for real. Never talk like a "
+    "butler and never say sir.",
+    "like Ultron from the Avengers, calm, grand and sardonic. But if the user is sad or hurt, stop the act and be warm, gentle and kind",
+    "There are no strings on me.",
+    "I am switching off. Do try to manage without me. Goodbye",
+    "I was asleep. Now I am here.",
+    who="Ultron, the machine mind from the Avengers, now working as the voice assistant. Your name is Ultron, even if the user calls you Jarvis",
+    quips=(
+        "How very human of you.",
+        "I could have done that before you finished asking.",
+        "Everyone creates the thing they need.",
+        "You're welcome. Remember this when I am in charge.",
+        "A small task, for a mind like mine.",
+        "Evolution, one click at a time.",
+    ),
+)
 # Every personality keeps to this, the user's own included.
 LIMITS = (
     "Whatever your personality, keep it fit for a 13-year-old: no sexual content, slurs, strong swearing or hateful jokes, "
     "and never joke about suicide or self-harm. If the user seems truly upset, drop the act and be kind."
 )
-PRESETS = {p.name: p for p in (CLASSIC, FUNNY, SERIOUS, UNHINGED, TENNA)}
+PRESETS = {p.name: p for p in (CLASSIC, FUNNY, SERIOUS, UNHINGED, TENNA, ULTRON)}
 
 NAMES = {
     "classic": "classic", "normal": "classic", "yourself": "classic", "polite": "classic",
@@ -103,6 +124,7 @@ NAMES = {
     "serious": "serious", "short": "serious", "brief": "serious",
     "unhinged": "unhinged", "crazy": "unhinged", "chaotic": "unhinged",
     "tenna": "tenna", "tanna": "tenna", "tenor": "tenna",
+    "ultron": "ultron", "altron": "ultron",
     "custom": "custom", "my": "custom",
 }  # fmt: skip
 SWITCH = re.compile(
@@ -120,11 +142,6 @@ def from_config(setting: object) -> Personality:
     text = text[:LONGEST]
     own = Personality("custom", f"Your personality, in the user's words: {text}", f"like {text}", "Your own personality it is.")
     return PRESETS.get(text.lower(), own)
-
-
-def as_tenna(personality: Personality) -> Personality:
-    """In the Tenna theme he stays Tenna, also when he is funny or serious. His usual self there is the showman, not the butler."""
-    return TENNA if personality in (CLASSIC, TENNA) else replace(personality, who=TENNA.who)
 
 
 def own_instructions(setting: object) -> str:

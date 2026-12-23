@@ -23,7 +23,7 @@ from . import poses
 QML = Path(__file__).with_name("Screen.qml")
 NEWS = RUNTIME / "jarvis.screen"
 PLACES = ("bottom", "bottom left", "bottom right", "top", "top left", "top right")
-THEMES = ("tenna", "jarvis")
+THEMES = ("tenna", "jarvis", "ultron")
 CALLED = {"iron man": "jarvis", "ironman": "jarvis"}  # other names for them
 INSTALL = "sudo pacman -S --needed qt6-declarative layer-shell-qt"
 HIDES = 0.6  # seconds until the panel has read that it should go, and has faded out
@@ -31,11 +31,12 @@ STAYS = 30  # seconds an answer stays while he waits for a reply
 
 NAME = r"(?:(?:the |your |my )?(?:iron man |jarvis |animated )?(?:screen|display|hud|h u d|interface|panel))"
 ON = re.compile(rf"^(?:(?:turn|switch) on {NAME}|(?:turn|switch) {NAME} on|(?:show|open|enable)(?: me)? (?:your|the (?:iron man|jarvis)|the|my) (?:iron man |jarvis )?(?:hud|h u d|display|interface|panel)|show (?:me )?your screen|iron man mode)$")
-THEME = re.compile(r"^(?:(?:change|switch|set|turn|make)(?: (?:your|the|my))?(?: (?:screen|ui|u i|theme|look|hud|display|interface))?(?: (?:theme|look))?(?: (?:to|into|look like))?|use|go back to)(?: the| mr| mister)? (?P<name>(?:an)?t[ae]nn?(?:a|ah|er|or|is|as|o|y)?s?|ten a|tv(?: host)?|iron man|ironman|jarvis)(?: (?:theme|look|screen|ui|u i))?$")
+ULTRON = r"(?:u|a|o)ltr[aeo][nm]?"
+THEME = re.compile(rf"^(?:(?:change|switch|set|turn|make)(?: (?:your|the|my))?(?: (?:screen|ui|u i|theme|look|hud|display|interface))?(?: (?:theme|look))?(?: (?:to|into|look like))?|use|go back to)(?: the| mr| mister)? (?P<name>(?:an)?t[ae]nn?(?:a|ah|er|or|is|as|o|y)?s?|ten a|tv(?: host)?|iron man|ironman|jarvis|{ULTRON})(?: (?:theme|look|screen|ui|u i))?$")
 # "Change into Tenna" means all of him: his look, his voice and how he talks.
 BECOME = re.compile(
     r"^(?:please )?(?:(?:chang(?:e|ed|ing)|switch(?:ed|ing)?|turn(?:ed|ing)?|transform(?:ed)?|morph|go)(?: yourself)?(?: back)? (?:in ?to|to)|become|be|act like|bring back|i want(?: to talk to)?)"
-    r"(?: the| mr| mister)? (?P<name>(?:an)?t[ae]nn?(?:a|ah|er|or|as)|iron man|ironman|jarvis)(?: again| please| now| mode)*$"
+    rf"(?: the| mr| mister)? (?P<name>(?:an)?t[ae]nn?(?:a|ah|er|or|as)|iron man|ironman|jarvis|{ULTRON})(?: again| please| now| mode)*$"
 )
 OFF = re.compile(rf"^(?:(?:turn|switch) off {NAME}|(?:turn|switch) {NAME} off|(?:hide|close|disable) (?:your|the (?:iron man|jarvis)|the|my) (?:iron man |jarvis )?(?:hud|h u d|display|interface|panel)|(?:hide|close) your screen)$")
 
@@ -55,6 +56,8 @@ def requested_theme(text: str) -> str | None:
         if not found and re.search(r"\b(?:theme|look|screen|ui|u i|hud|display|interface)\b", command):
             found = THEME.match(command)
         if found:
+            if re.fullmatch(ULTRON, found["name"]):
+                return "ultron"
             return "jarvis" if found["name"] in ("iron man", "ironman", "jarvis") else "tenna"
     return None
 
@@ -74,9 +77,9 @@ def _qml() -> str | None:
     return next((p for p in places if p and os.access(p, os.X_OK)), None)
 
 
-def is_tenna(settings: dict) -> bool:
-    """Whether he is Tenna, on the screen or not. He starts as Jarvis, until the user picks a theme or turns the screen on."""
-    return theme_in(settings) == "tenna" and ("theme" in settings or settings.get("animated") is True)
+def theme_on(settings: dict) -> str:
+    """Who he is right now, on the screen or not. He starts as Jarvis, until the user picks a theme or turns the screen on."""
+    return theme_in(settings) if "theme" in settings or settings.get("animated") is True else "jarvis"
 
 
 class Screen:

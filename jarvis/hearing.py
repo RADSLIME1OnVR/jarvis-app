@@ -11,14 +11,14 @@ from .commands import QUESTION, WAKE, strip_wake_word, text_to_type
 # commands in ordinary sentences.
 START, REST, COMMAND = 1.0, 3.0, 3.0
 OPENINGS = (
-    "open", "close", "play", "pause", "pause the music", "skip this song", "clip that", "gaming mode", "normal mode", "change into Tenna", "change into Jarvis",
+    "open", "close", "play", "pause", "pause the music", "skip this song", "clip that", "gaming mode", "normal mode", "change into Tenna", "change into Jarvis", "change into Ultron",
     "deafen me on Discord", "undeafen me", "mute me", "unmute me", "set the volume to", "minimize", "maximize", "take a screenshot", "type", "search", "search for",
     "analyze this", "turn on your screen", "turn off your screen", "remember that", "go to", "what", "how", "when I say", "save this playlist as", "switch to", "switch to my headset",
-    "switch to my speakers", "lock the PC", "shut down the PC", "turn the brightness", "turn on Bluetooth",
+    "switch to my speakers", "lock the PC", "shut down the PC", "turn the brightness", "turn on Bluetooth", "open the first result", "open the second result", "open the third result", "put it in full screen", "summarize this", "what's on my clipboard", "paste that", "copy that",
 )  # fmt: skip
 # Whole commands that mean the same however they are misheard. Only those that are easy to undo.
 FIXED = (
-    "clip that", "gaming mode", "normal mode", "change into tenna", "change into jarvis", "deafen me", "undeafen me", "deafen me on discord", "undeafen me on discord",
+    "clip that", "gaming mode", "normal mode", "change into tenna", "change into jarvis", "change into ultron", "deafen me", "undeafen me", "deafen me on discord", "undeafen me on discord",
     "mute me", "unmute me", "mute me on discord", "unmute me on discord", "pause the music", "skip this song", "next song", "take a screenshot", "turn on your screen",
     "turn off your screen", "what channel am i in",
 )  # fmt: skip
@@ -88,7 +88,7 @@ class Hints:
 def names_here(apps: list[App]) -> list[str]:
     """Names of apps and games, and what the user called things."""
     config = load_config()
-    names = [*(a.name for a in apps), "Tenna", "Discord"]
+    names = [*(a.name for a in apps), "Tenna", "Ultron", "Discord"]
     for section in ("aliases", "playlists", "routines"):
         names += map(str, config.get(section, {}))
     # Long names are never said in full, and short ones look like any other word.

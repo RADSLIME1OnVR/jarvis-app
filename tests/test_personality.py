@@ -1,9 +1,9 @@
 import pytest
 
-from jarvis import apps, main
+from jarvis import apps, main, themes
 from jarvis import personality as module
 from jarvis.brain import Brain
-from jarvis.personality import CLASSIC, FUNNY, LIMITS, SERIOUS, TENNA, UNHINGED, add_quip, ending_for, from_config, requested_personality
+from jarvis.personality import CLASSIC, FUNNY, LIMITS, SERIOUS, TENNA, ULTRON, UNHINGED, add_quip, ending_for, from_config, requested_personality
 
 PIRATE = from_config("a tired pirate")
 
@@ -64,7 +64,7 @@ def test_ending_comes_after_everything_but_spotify(heard, reply, ending):
 
 def test_tenna_theme_makes_him_tenna(monkeypatch):
     config = {"screen": {"animated": True}, "voice": {"personality": "serious"}}
-    monkeypatch.setattr(main, "load_config", lambda: config)
+    monkeypatch.setattr(themes, "load_config", lambda: config)
     assert main.usual_personality() is TENNA
     brain = Brain("test")
     brain.personality = TENNA
@@ -86,8 +86,8 @@ def test_can_be_asked_to_act_like_tenna():
 
 def test_each_theme_remembers_its_own_personality(monkeypatch, tmp_path):
     file = tmp_path / "config.toml"
-    monkeypatch.setattr(main, "load_config", lambda: apps.read_config(file)[0])
-    monkeypatch.setattr(main, "set_setting", lambda name, words: apps.set_setting(name, words, file))
+    monkeypatch.setattr(themes, "load_config", lambda: apps.read_config(file)[0])
+    monkeypatch.setattr(themes, "set_setting", lambda name, words: apps.set_setting(name, words, file))
 
     def say(text):
         main.remember_personality(main.wanted_personality(text))
@@ -108,3 +108,24 @@ def test_each_theme_remembers_its_own_personality(monkeypatch, tmp_path):
     apps.set_setting("tenna_personality", "a tired pirate", file)
     say("Jarvis, be funny")
     assert "tired pirate" in main.usual_personality().style and main.usual_personality().who == TENNA.who
+    themes.become("ultron")
+    assert main.usual_personality() is ULTRON
+    say("Jarvis, act like Tenna")
+    assert main.usual_personality() is ULTRON
+    say("Jarvis, be unhinged")
+    assert main.usual_personality().style == UNHINGED.style and main.usual_personality().who == ULTRON.who
+
+
+def test_a_theme_brings_its_voice(monkeypatch, tmp_path):
+    file = tmp_path / "config.toml"
+    monkeypatch.setattr(themes, "load_config", lambda: apps.read_config(file)[0])
+    monkeypatch.setattr(themes, "set_setting", lambda name, words: apps.set_setting(name, words, file))
+
+    def voice(theme):
+        themes.become(theme)
+        assert themes.current() == theme
+        return apps.read_config(file)[0]["voice"].get("voice")
+
+    assert [voice(t) for t in ("ultron", "jarvis", "tenna", "ultron")] == ["ultron", "alan", "blips", "ultron"]
+    apps.set_setting("voice", "ryan", file)
+    assert voice("jarvis") == "ryan"  # his own pick

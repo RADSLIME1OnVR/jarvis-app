@@ -1,8 +1,10 @@
 """Look things up online. Free, with no account. Only the search words or the city are sent."""
 
 import json
+import re
 import urllib.parse
 import urllib.request
+from collections.abc import Iterator
 
 TIMEOUT = 6
 
@@ -43,13 +45,52 @@ def _get(url: str, **query: object) -> dict:
         raise Offline("the weather service didn't answer") from error
 
 
-def results(query: str) -> list[dict]:
+def results(query: str, backend: str = "auto", count: int = 5) -> list[dict]:
     from ddgs import DDGS
 
     try:
-        return DDGS(timeout=TIMEOUT).text(query, max_results=5)
+        return DDGS(timeout=TIMEOUT).text(query, max_results=count, backend=backend)
     except Exception as error:  # ddgs raises many kinds, all meaning "no results"
         raise Offline("the search didn't answer") from error
+
+
+def google(query: str) -> list[tuple[str, str]]:
+    """The title and address of each result, in Google's order if it answers."""
+    try:
+        found = results(query, "google", 10)
+    except Offline:
+        found = results(query, count=10)
+    return [(r.get("title", ""), r["href"]) for r in found if str(r.get("href", "")).startswith("http")]
+
+
+def _videos(found: object) -> Iterator[tuple[str, str]]:
+    if isinstance(found, dict):
+        video = found.get("videoRenderer")
+        if isinstance(video, dict) and re.fullmatch(r"[\w-]{6,20}", str(video.get("videoId"))):
+            title = "".join(str(r.get("text", "")) for r in (video.get("title") or {}).get("runs", []))
+            yield title, f"https://www.youtube.com/watch?v={video['videoId']}"
+            return
+        found = list(found.values())
+    if isinstance(found, list):
+        for part in found:
+            yield from _videos(part)
+
+
+def youtube(query: str) -> list[tuple[str, str]]:
+    """The title and address of each video on the results page, from top to bottom."""
+    request = urllib.request.Request(
+        f"https://www.youtube.com/results?{urllib.parse.urlencode({'search_query': query})}",
+        headers={"User-Agent": "Mozilla/5.0", "Accept-Language": "en", "Cookie": "SOCS=CAI"},  # without the cookie, some countries get a question first
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
+            page = response.read().decode(errors="replace")
+        start = re.search(r"ytInitialData\s*=\s*(?=\{)", page)
+        if not start:
+            raise ValueError("no results in the page")
+        return list(_videos(json.JSONDecoder().raw_decode(page, start.end())[0]))
+    except (OSError, ValueError, RecursionError) as error:
+        raise Offline("YouTube didn't answer") from error
 
 
 def search(query: str) -> str:

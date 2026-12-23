@@ -126,6 +126,7 @@ STARTER_CONFIG = GUIDE + """
 # mode = "gaming"          # the mode to start in (normally "normal")
 # personality = "funny"    # or "classic", "serious", "unhinged", or describe your own: "a tired pirate"
 # tenna_personality = "funny"   # the same for the Tenna theme, which normally acts like Tenna
+# ultron_personality = "funny"  # and for the Ultron theme
 # speak = "sometimes"      # or "always" or "never"
 # name = "Tony"            # what Jarvis calls you
 # volume = 0.35            # from 0 (silent) to 1 (loudest)
@@ -154,7 +155,7 @@ STARTER_CONFIG = GUIDE + """
 
 [screen]
 # animated = true          # the panel that shows what he hears and does
-# theme = "tenna"          # or "jarvis"
+# theme = "tenna"          # or "jarvis" or "ultron"
 # blips = false            # no talking sounds while the text appears (Tenna theme)
 # place = "bottom"         # or "top", "bottom left", "bottom right", "top left", "top right"
 # animated_in_games = true # keep it in gaming mode too, which uses a little of the graphics card
@@ -231,7 +232,7 @@ def still_commented(text: str) -> list[str]:
     return changed
 
 
-WORDS = ("name", "city", "state", "personality", "tenna_personality", "instructions", "ending", "clip_key")  # never a number or true
+WORDS = ("name", "city", "state", "personality", "tenna_personality", "ultron_personality", "instructions", "ending", "clip_key")  # never a number or true
 
 
 def set_setting(name: str, words: str, config: Path = CONFIG) -> str:

@@ -79,6 +79,22 @@ Games and websites:
 - "Jarvis, open Firefox and go to YouTube", or "go to speedrun dot com"
 - "Jarvis, search for creeper farm designs" searches the web in your browser
 
+Going on from the last command:
+
+- "Jarvis, open YouTube", then "Jarvis, search for castle builds". For three minutes, a search goes to the site or app you just opened (YouTube, Twitch, Reddit, Spotify, Steam and others). Say "search the web for" if you don't want that.
+- "Jarvis, open the second result", "play the first video", "open the next one". This works after a search on YouTube or Google. He says the title he opens, because the page can show another order than the one he gets.
+- "Jarvis, put it in full screen" and "exit full screen". For a YouTube video that he opened, only the video gets bigger.
+- In one go: "Jarvis, search YouTube for castle builds and open the first video"
+
+What you copied:
+
+- "Jarvis, what's on my clipboard?"
+- "Jarvis, summarize this", "translate this to Spanish", "fix the spelling of what I copied" (needs the brain). Copy the text first with Ctrl+C.
+- "Jarvis, copy that" copies his last answer.
+- "Jarvis, paste that" or "paste that into Discord". He never sends it by himself.
+
+He only looks at what you copied when you ask, and leaves it out of his history.
+
 Headset, brightness and power:
 
 - "Jarvis, switch to my headset", "switch to my speakers", or "switch the sound to" and a word from the device's name
@@ -193,10 +209,11 @@ jarvis set volume 0.2
 - **serious**: short answers and nothing else.
 - **unhinged**: dramatic, chaotic and full of roasts.
 - **tenna**: a loud, corny TV show host.
+- **ultron**: a grand, sarcastic machine that helps you anyway.
 
-Each theme remembers its own personality. Tenna acts like Tenna and Jarvis acts like Jarvis, until you pick something else for one of them.
+Each theme remembers its own personality. Tenna acts like Tenna, Jarvis like Jarvis and Ultron like Ultron, until you pick something else for one of them.
 
-Say "Jarvis, be funny", "be serious" or "be unhinged" to change the one of the theme that is on. He keeps it, also after a restart. "Be yourself" brings back the usual one. A description of your own is never replaced this way, so then he only plays the other one until you close him. In a terminal it is `jarvis set personality funny`, or `tenna_personality` for Tenna. You can also describe your own:
+Say "Jarvis, be funny", "be serious" or "be unhinged" to change the one of the theme that is on. He keeps it, also after a restart. "Be yourself" brings back the usual one. A description of your own is never replaced this way, so then he only plays the other one until you close him. In a terminal it is `jarvis set personality funny`, or `tenna_personality` and `ultron_personality` for the others. You can also describe your own:
 
 ```toml
 [voice]
@@ -250,14 +267,14 @@ Say **"Jarvis, turn on your screen"** for an animated panel that shows when he i
 
 ### His themes
 
-Say **"Jarvis, change into Tenna"** or **"Jarvis, change into Jarvis"** to switch themes. A theme changes everything about him, and he remembers it.
+Say **"Jarvis, change into Tenna"**, **"Jarvis, change into Ultron"** or **"Jarvis, change into Jarvis"** to switch themes. A theme changes everything about him, and he remembers it.
 
-| | Tenna | Jarvis |
-| --- | --- | --- |
-| Wake word | "Tenna" or "Hey Tenna" ("Jarvis" still works too) | "Jarvis" or "Hey Jarvis" |
-| Look | a TV show host from Deltarune, with the text box of the game | an Iron Man style reactor |
-| Voice | talking sounds, and you read the answers | words |
-| Personality | a loud, corny showman | a polite butler |
+| | Tenna | Jarvis | Ultron |
+| --- | --- | --- | --- |
+| Wake word | "Tenna" or "Hey Tenna" ("Jarvis" still works too) | "Jarvis" or "Hey Jarvis" | "Ultron" or "Hey Ultron" ("Jarvis" still works too) |
+| Look | a TV show host from Deltarune, with the text box of the game | an Iron Man style reactor | a robot with red eyes |
+| Voice | talking sounds, and you read the answers | words | words, in a deep robot voice |
+| Personality | a loud, corny showman | a polite butler | a grand, sarcastic machine |
 
 You can also run `jarvis set theme jarvis`.
 
@@ -265,13 +282,13 @@ In the Tenna theme he talks in sounds instead of words, and you read his answers
 
 Without pictures of his own, he is the drawing made for this project. To use other pictures, put PNG files with a see-through background in a zip file. Then click **Pick pictures...** on the **Look** page, or run `jarvis sprites ~/Downloads/pictures.zip`. Their names decide when they show: `listening.png`, `thinking.png`, and `talking-1.png`, `talking-2.png` and so on, which take turns. `jarvis sprites off` goes back to the usual ones.
 
-The host and the text box are original drawings made for this project. The letters are the free font VT323. Deltarune and Tenna belong to Toby Fox. This is a fan tribute and contains nothing from the game.
+The host and the text box are original drawings made for this project. The letters are the free font VT323. Deltarune and Tenna belong to Toby Fox. This is a fan tribute and contains nothing from the game. Ultron's face is our own drawing too, and his voice is a changed free voice, not the actor's. Ultron and Iron Man belong to Marvel.
 
 It uses Qt, which comes with KDE Plasma. If something is missing, run `sudo pacman -S --needed qt6-declarative layer-shell-qt`.
 
 ## His voice
 
-Ask "Jarvis, what voices do you have?" and then "change your voice to Ryan". The choices are blips, alan, northern, ryan, joe, norman, amy, alba, jenny and host.
+Ask "Jarvis, what voices do you have?" and then "change your voice to Ryan". The choices are blips, alan, northern, ryan, joe, norman, amy, alba, jenny, host and ultron.
 
 Blips is the usual one: while his Tenna screen is on, he only makes talking sounds and you read his answers. When you can't read them there, such as in gaming mode, with the Jarvis theme or with the screen off, he uses the alan voice. For words all the time, say "change your voice to Alan". To go back, say "talk like Tenna".
 

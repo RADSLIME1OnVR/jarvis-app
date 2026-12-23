@@ -22,6 +22,7 @@ class Kind:
     speed: float = 1.0
     lively: float = 1.0  # more variation in tone and rhythm
     old_tv: bool = False
+    doubled: bool = False  # a second, lower voice right under it
 
 
 KINDS = {
@@ -34,6 +35,7 @@ KINDS = {
     "alba": Kind("en_GB-alba-medium", "a Scottish woman"),
     "jenny": Kind("en_GB-jenny_dioco-medium", "a warm British woman"),
     "host": Kind("en_US-ryan-medium", "an excited game show host on an old TV", pitch=1.12, speed=1.12, lively=1.45, old_tv=True),
+    "ultron": Kind("en_US-joe-medium", "a deep robot voice for Ultron", robotic=0.6, pitch=0.74, speed=1.08, lively=0.9, doubled=True),
     "blips": Kind("", "only talking sounds while you read my Tenna screen"),
 }
 USUAL = "alan"  # the usual one with words
@@ -73,6 +75,21 @@ def old_tv(sound: np.ndarray, rate: int) -> np.ndarray:
     return loud * np.abs(sound).max() / max(np.abs(loud).max(), 1e-6)
 
 
+def doubled(sound: np.ndarray, rate: int) -> np.ndarray:
+    """The same words again at three quarters of the pitch, under the voice, as if a big machine speaks along."""
+    size, half = 1024, 512
+    if len(sound) < 4 * size:
+        return sound
+    window = np.hanning(size + 1)[:-1]
+    low = np.zeros(len(sound) + 2 * size)
+    # Each short piece is played slower in its own place, so the words keep their timing.
+    for start in range(0, len(sound) - size, half):
+        piece = np.interp(np.arange(size) * 0.75, np.arange(size), sound[start : start + size])
+        low[start : start + size] += piece * window
+    mixed = sound + 0.6 * low[: len(sound)]
+    return mixed * (np.abs(sound).max() / max(np.abs(mixed).max(), 1e-6))
+
+
 ASK = re.compile(r"^(?:what|which)(?: other)? voices (?:do you have|are there|can you (?:do|use|have))$|^(?:list|tell me|show me)(?: me)? your voices$|^(?:change|switch) your voice$")
 CHANGE = re.compile(
     r"^(?:(?:change|switch|set) (?:your |the )?voice (?:to|into) |use (?:the |your )?|(?:talk|speak|sound) (?:like|with|in) (?:an? |the )?|switch to (?:the )?)(?P<name>.+?)(?P<voice> voice)?$"
@@ -90,6 +107,8 @@ def requested_voice(command: str) -> str | None:
         name = "host"
     elif name in BLIPS:
         name = "blips"
+    elif re.fullmatch(r"(?:u|a|o)ltr[aeo][nm]?|deep|deep robot|robot", name):
+        name = "ultron"
     elif name in ("normal", "usual", "old", "original", "jarvis", "butler", "british"):
         name = USUAL
     if name in KINDS:
@@ -149,6 +168,8 @@ class Voice:
         clean = np.concatenate([c.audio_int16_array for c in chunks]) / 32768
         if self.kind.old_tv:
             clean = old_tv(clean, rate)
+        if self.kind.doubled:
+            clean = doubled(clean, rate)
         return (robotic(clean, rate, self.robot) * 32767).astype(np.int16).tobytes(), round(rate * self.kind.pitch)
 
     def speak(self, text: str) -> None:

@@ -21,16 +21,17 @@ from .hardware import forget as forget_question, is_answer
 from .hearing import names_here, repair
 from .history import note, note_error, recent
 from .memory import Memory, handle_memory, is_memory_question
-from . import captures, routines, screen, sight, state
+from . import captures, clipboard, followup, routines, screen, sight, state
 from .pc import WINDOWS
 from .playlists import handle_playlists
 from .playtime import handle_playtime
 from .modes import GAMING, MODES, NORMAL, Mode, requested_mode
 from .mute import press_mute, switch_running, take_requests
-from .personality import Personality, TENNA, add_quip, as_tenna, ending_for, from_config, requested_personality
+from .personality import Personality, add_quip, ending_for, requested_personality
 from .process import use_small_cores
 from .search import go_to_chat, in_chat, open_ready, open_site, search, site_address, web_search_site
 from .steps import Hands, run_steps, split_steps
+from .themes import THEMES, as_called, become, current as current_theme, in_theme, remember_personality, usual_personality
 from .typing import CannotType, press_shortcut, type_text
 
 
@@ -39,8 +40,8 @@ panel = screen.Screen(lambda problem: print(problem, flush=True))
 sight.out_of_the_way = panel.aside
 
 
-def say(message: str) -> None:
-    print(message, flush=True)
+def say(message: str, private: bool = False) -> None:
+    print("(An answer about what you copied, which I don't write down.)" if private else message, flush=True)
     state.tell(mode="done", reply=message)
     if panel.answer(message):
         return
@@ -95,7 +96,7 @@ def respond(text: str, brain, browser: bool = True) -> Reply:
 
 
 OPEN_CONFIG = re.compile(
-    r"(?:please )?(?:open|show|edit|change)(?: me)?(?: up)? (?:(?:(?:the|my|your|jarvis'?s?|tenna'?s?) )?config(?:uration)?(?: file)?|(?:your|jarvis'?s?|tenna'?s?) settings(?: file)?)(?: please)?[.!?]*",
+    r"(?:please )?(?:open|show|edit|change)(?: me)?(?: up)? (?:(?:(?:the|my|your|jarvis'?s?|tenna'?s?|ultron'?s?) )?config(?:uration)?(?: file)?|(?:your|jarvis'?s?|tenna'?s?|ultron'?s?) settings(?: file)?)(?: please)?[.!?]*",
     re.IGNORECASE,
 )
 
@@ -121,6 +122,24 @@ def _respond(text: str, brain, searcher: Callable[..., str | None]) -> Reply:
 
         return Reply(check_up(brain), chat=True)
     apps, aliases = installed(), load_aliases()
+    looking = searcher is search  # and not answering out loud because of a game
+
+    def launch(app: App, new: bool = False) -> bool:
+        followup.went(normalize(app.name))
+        return open_app(app, new)
+
+    def ready(app: App, new: bool = False) -> bool:
+        followup.went(normalize(app.name))
+        return open_ready(app, new)
+
+    if reply := clipboard.handle_clipboard(text, brain, apps, aliases, ready, go_to_chat):
+        return reply
+    if followup.is_result(strip_wake_word(text)):
+        return followup.open_nth(strip_wake_word(text))
+    if followup.is_full_screen(strip_wake_word(text)):
+        return followup.full_screen(strip_wake_word(text), control("full screen this window", apps, aliases))
+    if looking:
+        text = followup.with_place(text, apps, aliases)
     if question := to_analyze(text):
         if not brain:
             return Reply("I need my brain to look at your screen. Set it up on the Brain page of my app.", chat=True)
@@ -129,34 +148,38 @@ def _respond(text: str, brain, searcher: Callable[..., str | None]) -> Reply:
         return action()
 
     def look_in(place: str, query: str, play: bool) -> str | None:
-        return searcher(place, query, apps, aliases, play)
+        done = searcher(place, query, apps, aliases, play)
+        if done and (looking or not web_search_site(place, apps, aliases)):
+            followup.went(followup.place_of(place, apps, aliases), query)
+        return done
 
     def go_to(name: str, browser: App | None = None) -> str:
         if searcher is not search and not site_address(name):  # open_site would search the web for it
             return look_in("google", name, False) or ""
+        followup.went(normalize(name).removesuffix(" website"))
         return open_site(name, browser)
 
     if steps := split_steps(text):
-        return run_steps(steps, apps, aliases, Hands(open_ready, go_to_chat, in_chat, type_text, look_in, go_to))
+        return run_steps(steps, apps, aliases, Hands(ready, go_to_chat, in_chat, type_text, look_in, go_to, followup.open_nth))
     if not text_to_type(text) and (done := handle_folder(strip_wake_word(text))):
         return Reply(done)
-    reply = handle(text, apps, aliases, open_app, type_text, look_in, user_name())
+    reply = handle(text, apps, aliases, launch, type_text, look_in, user_name())
     if not reply.understood and (found := GO_TO.match(strip_wake_word(text))) and site_address(found["name"]):
-        return Reply(open_site(found["name"]))
+        return Reply(go_to(found["name"]))
     if reply.understood and brain:
         brain.heard_command(WAKE.sub("", text.strip(), count=1), reply.text)
     if reply.understood or brain is None:
         return reply
-    return _ask_brain(brain, WAKE.sub("", text.strip(), count=1), apps, aliases, look_in) or reply
+    return _ask_brain(brain, WAKE.sub("", text.strip(), count=1), apps, aliases, look_in, launch=launch) or reply
 
 
-def _ask_brain(brain, question: str, apps: list[App], aliases: dict, look_in: Callable, look: bool = False) -> Reply | None:
+def _ask_brain(brain, question: str, apps: list[App], aliases: dict, look_in: Callable, look: bool = False, launch: Callable = open_app) -> Reply | None:
     """The brain's answer, or None if it doesn't work."""
     from .brain import NoBrain
 
     print("Thinking...", flush=True)
     try:
-        return brain.ask(question, apps, aliases, open_app, type_text, look_in, **({"look": True} if look else {}))
+        return brain.ask(question, apps, aliases, launch, type_text, look_in, **({"look": True} if look else {}))
     except NoBrain as error:
         print(f"The brain didn't work: {error}", flush=True)
         return None
@@ -175,29 +198,10 @@ def user_name() -> str:
     return str(load_config().get("voice", {}).get("name", ""))
 
 
-def usual_personality() -> Personality:
-    """Every theme has its own: Tenna acts like Tenna and Jarvis like Jarvis, until the user picks something else for one of them."""
-    look, voice = load_config().get("screen", {}), load_config().get("voice", {})
-    if not screen.is_tenna(look):
-        return from_config(voice.get("personality"))
-    shared = voice.get("personality") if look.get("character") is False else None  # how earlier versions turned Tenna's character off
-    return as_tenna(from_config(voice.get("tenna_personality") or shared or "tenna"))
-
-
 def wanted_personality(text: str) -> Personality | None:
     """The one the user asks for by voice, as the theme would do it."""
     wanted = requested_personality(text, usual_personality())
-    return as_tenna(wanted) if wanted and screen.is_tenna(load_config().get("screen", {})) else wanted
-
-
-def remember_personality(wanted: Personality) -> None:
-    """Keep it for the theme that is on. The other theme keeps its own."""
-    tenna = screen.is_tenna(load_config().get("screen", {}))
-    name = "tenna_personality" if tenna else "personality"
-    if wanted.name == "custom" or from_config(load_config().get("voice", {}).get(name)).name == "custom":
-        return  # what the user wrote himself is never replaced by a spoken "be funny"
-    if tenna or wanted is not TENNA:  # Jarvis can play Tenna for a while, but stays Jarvis
-        set_setting(name, wanted.name)
+    return wanted and in_theme(wanted, current_theme())
 
 
 def load_brain():
@@ -232,7 +236,7 @@ def test_sound() -> None:
 
     settings, look = voice_settings(), load_config().get("screen", {})
     mode = "sometimes" if settings["speak"] == "never" else settings["speak"]
-    speak = Speaker(mode, settings["volume"], settings["robotic"], settings["voice"], lambda: screen.is_tenna(look) and look.get("blips") is not False)
+    speak = Speaker(mode, settings["volume"], settings["robotic"], settings["voice"], lambda: screen.theme_on(look) == "tenna" and look.get("blips") is not False)
     if speak.voice.problem:
         sys.exit(speak.voice.problem)
     speak("If you can hear this, everything works.", True)
@@ -337,7 +341,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
     def show_panel() -> str:
         """Turn the animated screen on or off, as the settings and the mode say. Returns a problem, if there is one."""
         wanted = load_config().get("screen", {})
-        ears.tenna = screen.is_tenna(wanted)
+        ears.theme = screen.theme_on(wanted)
         if wanted.get("animated") is True and (current.talkative or wanted.get("animated_in_games") is True):
             return panel.start(str(wanted.get("place", "bottom")), screen.theme_in(wanted))
         panel.stop()
@@ -476,6 +480,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         command = strip_wake_word(text)
         return bool(
             is_where_question(command) or is_brain_check(text) or is_memory_question(text) or is_clip(text) or is_goodbye(text) or is_shut_down(text)
+            or clipboard.is_short(command) or followup.is_result(command) or followup.is_full_screen(command)
             or requested_mode(text) or screen.requested(text) is not None or screen.requested_theme(text) or requested_voice(command) or wanted_personality(text)
         )  # fmt: skip
 
@@ -483,7 +488,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         apps, aliases = installed(), load_aliases()
         command = strip_wake_word(text)
         return bool(
-            routines.find_routine(text) or routines.is_making(text) or control(command, apps, aliases) or split_steps(text) or simple(text)
+            routines.find_routine(text) or routines.is_making(text) or control(command, apps, aliases) or split_steps(text) or simple(text) or clipboard.is_about(command)
             or play_request(command, apps, aliases) or search_request(command) or OPEN.search(command) or HELLO.match(command)
         )  # fmt: skip
 
@@ -523,7 +528,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         if recording:
             speak.wait()  # a recording doesn't pause while he talks
         text = repair(text, makes_sense)
-        said = re.sub(r"\bjarvis\b", "Tenna", text, count=1, flags=re.IGNORECASE) if ears.called_tenna else text
+        said = as_called(text, ears.called)
         print(f"Heard: {said}", flush=True)
         refresh()
         state.tell(mode="thinking", heard=said, reply="")
@@ -534,10 +539,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
             print("OK.", flush=True)
             continue
         if theme := screen.requested_theme(text):
-            set_setting("theme", theme)
-            set_setting("animated", "true")
-            if theme == "tenna":
-                set_setting("voice", "blips")  # in the Jarvis theme, this voice uses words by itself
+            become(theme)
             saved = config_saved()
             change_character()
             personality = configured  # also after "be funny"
@@ -547,7 +549,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
             panel.stop()
             problem = show_panel()
             change_voice()
-            hello = TENNA.hello if theme == "tenna" else "Jarvis, at your service."
+            hello = THEMES[theme].hello
             say(problem or hello + ("" if panel.on() else " You'll see my new look when you leave gaming mode."))
             if current.talkative and not problem:
                 speak(hello, True)
@@ -629,8 +631,9 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         reply = replace(reply, text=add_quip(reply.text, personality))
         ending = ending_for(text, reply.text, settings.get("ending"))
         if settings.get("history") is not False:
-            note(text, reply.text)
-        say(f"{reply.text} {ending}".strip())
+            note(text, "(about what was copied)" if reply.private else reply.text)
+        clipboard.last_answer = reply.text
+        say(f"{reply.text} {ending}".strip(), reply.private)
         print(f"({time.monotonic() - started:.1f} seconds to answer)", flush=True)
         if brain and (slow := brain.why_slow()):
             print(slow, flush=True)

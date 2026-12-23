@@ -177,6 +177,16 @@ def type_text(text: str, enter: bool = False) -> None:
         keyboard.finish()
 
 
+def press_with_control(key: str) -> None:
+    """Ctrl and a letter, for the window in use."""
+    with Keyboard() as keyboard:
+        keyboard.warm_up()
+        keyboard.hold(CONTROL, True)
+        keyboard.press(keysym(key))
+        keyboard.hold(CONTROL, False)
+        keyboard.finish()
+
+
 def find_text(text: str, key: str = "f") -> None:
     """Use the active app's own search: Ctrl and a key, the words, Enter."""
     with Keyboard() as keyboard:

@@ -51,6 +51,7 @@ class Reply:
     text: str
     important: bool = True  # False when there is no need to say it out loud, such as after typing
     chat: bool = False  # True for an answer the user may want to reply to
+    private: bool = False  # True for what the user copied, which is never written down
     understood: bool = True  # False when the brain, if there is one, should have a go
 
 

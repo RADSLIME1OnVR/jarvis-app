@@ -9,9 +9,10 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 
 from .apps import App, normalize
-from .commands import WAKE, Reply, clean, find_named
+from .commands import WAKE, Reply, clean, find_named, search_request
+from .followup import is_result
 from .folders import handle_folder
-from .search import BROWSERS, site_address
+from .search import BROWSERS, SITES, site_address
 from .typing import CannotType
 
 VERB = r"(?:open(?: up)?|launch|start|go (?:to|on|in|into)|switch to|search|look up|play|type|write|say|(?:press|hit) enter|send(?: it)?|create|make)\b"
@@ -57,7 +58,7 @@ NOT_WORDS = re.compile(r"^(?:something|anything|some|it|this|that|these|those|an
 
 @dataclass
 class Step:
-    kind: str  # open, chat, site, type, enter, search, play or folder
+    kind: str  # open, chat, site, type, enter, search, play, result or folder
     value: str = ""
     enter: bool = False
     guessed: bool = False  # nobody said "send it", so more words may still come
@@ -76,6 +77,7 @@ class Hands:
     type_text: Callable[[str, bool], None]
     search: Callable[[str, str, bool], str | None]
     open_site: Callable[[str, App | None], str]
+    open_nth: Callable[[str], Reply] = lambda command: Reply("I can't open results here.")
 
 
 def _pieces(command: str) -> list[str]:
@@ -97,6 +99,8 @@ def _step(piece: str, place: str) -> Step | None:
     on_discord = ON_DISCORD.match(words)
     if ENTER.match(words):
         return Step("enter")
+    if is_result(words):
+        return Step("result", words)
     if re.search(r"\bfolder\b", words):
         return Step("folder", words)
     if on_discord:
@@ -113,6 +117,8 @@ def _step(piece: str, place: str) -> Step | None:
             return Step("chat", clean(found["name"]))
         return Step("open", clean(found["name"]), maybe_chat=going)
     if found := SEARCH.match(words):
+        if not place and (named := next(((p, q) for p, q in search_request(words) if p in SITES), None)):  # "search YouTube for castles"
+            return Step("search", named[1], place=named[0])
         return Step("search", clean(found["query"]), place=place)
     if found := PLAY.match(words):
         if place == "steam":
@@ -216,6 +222,8 @@ def run_steps(steps: list[Step], apps: list[App], aliases: dict[str, list[str]],
             elif step.kind == "site":
                 browser, _ = find_named(step.browser, apps, aliases) if step.browser else (None, False)
                 done.append(hands.open_site(step.value, browser))
+            elif step.kind == "result":
+                done.append(hands.open_nth(step.value).text)
             elif step.kind == "folder":
                 done.append(handle_folder(step.value) or f"I didn't understand {step.value}.")
             else:

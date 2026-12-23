@@ -6,7 +6,8 @@ from ..apps import load_config, starter_lines
 from ..brain import KEEP_LOADED
 from ..modes import MODES
 from ..personality import PRESETS
-from ..screen import PLACES, is_tenna
+from ..screen import PLACES
+from ..themes import THEMES, current
 from ..voice import DEFAULT, DEFAULT_VOLUME, KINDS
 
 
@@ -21,7 +22,7 @@ class Setting:
     other: bool = False  # whether the user can also type something that isn't in the choices
 
 
-OTHERS = tuple((p, p.capitalize()) for p in PRESETS if p not in ("classic", "tenna"))
+OTHERS = tuple((p, p.capitalize()) for p in PRESETS if p not in ("classic", "tenna", "ultron"))
 PAGES: dict[str, list[Setting]] = {
     "Look": [
         Setting("animated", "Show him on the screen", "The panel that pops up while he listens and answers.", usual=False),
@@ -40,6 +41,7 @@ PAGES: dict[str, list[Setting]] = {
     "Personality": [
         Setting("personality", "Jarvis's personality", "Pick one, or describe your own: a tired pirate.", "choice", "classic", (("classic", "Jarvis from Iron Man"), *OTHERS), other=True),
         Setting("tenna_personality", "Tenna's personality", "Pick one, or describe your own: a tired pirate.", "choice", "tenna", (("tenna", "Tenna from Deltarune"), *OTHERS), other=True),
+        Setting("ultron_personality", "Ultron's personality", "Pick one, or describe your own: a tired pirate.", "choice", "ultron", (("ultron", "Ultron from the Avengers"), *OTHERS), other=True),
         Setting("name", "What he calls you", kind="text", usual=""),
         Setting("instructions", "Instructions for him", "Added to the ones that come with the theme. Anything he should know about you, or how he should answer.", "long", ""),
         Setting("ending", "Say this after every answer", kind="text", usual=""),
@@ -71,12 +73,12 @@ def pages() -> list[dict]:
     """The pages as the window wants them, with the values of right now."""
     config = load_config()
     homes = {n: section for section, lines in starter_lines().items() for n in lines}
-    hidden = "personality" if is_tenna(config.get("screen", {})) else "tenna_personality"  # only the one of the theme that is on
+    hidden = {t.setting for name, t in THEMES.items() if name != current()}  # only the one of the theme that is on
     shown = []
     for title, settings in PAGES.items():
         rows = []
         for s in settings:
-            if s.name == hidden:
+            if s.name in hidden:
                 continue
             value = config.get(homes[s.name], {}).get(s.name, s.usual)
             if s.kind == "list":
@@ -87,7 +89,7 @@ def pages() -> list[dict]:
                 value = str(value)
             elif s.kind == "choice":
                 value = str(value)
-                if s.name in ("personality", "tenna_personality") and value.lower() in PRESETS:
+                if s.name.endswith("personality") and value.lower() in PRESETS:
                     value = value.lower()
             choices = [list(c) for c in s.choices]
             if s.kind == "choice" and not s.other and value not in [c[0] for c in choices]:
@@ -98,4 +100,4 @@ def pages() -> list[dict]:
 
 
 def theme() -> str:
-    return "tenna" if is_tenna(load_config().get("screen", {})) else "jarvis"
+    return current()

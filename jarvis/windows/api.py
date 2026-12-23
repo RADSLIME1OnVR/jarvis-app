@@ -219,15 +219,42 @@ user32.OpenClipboard.argtypes = [wintypes.HWND]
 user32.GetClipboardData.argtypes, user32.GetClipboardData.restype = [wintypes.UINT], wintypes.HANDLE
 kernel32.GlobalLock.argtypes, kernel32.GlobalLock.restype = [wintypes.HANDLE], ctypes.c_void_p
 kernel32.GlobalUnlock.argtypes = [wintypes.HANDLE]
+kernel32.GlobalAlloc.argtypes, kernel32.GlobalAlloc.restype = [wintypes.UINT, ctypes.c_size_t], wintypes.HANDLE
+kernel32.GlobalFree.argtypes = [wintypes.HANDLE]
+user32.SetClipboardData.argtypes, user32.SetClipboardData.restype = [wintypes.UINT, wintypes.HANDLE], wintypes.HANDLE
+
+
+def _open_clipboard() -> bool:
+    for _ in range(5):  # another program may be using it
+        if user32.OpenClipboard(None):
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def copy(text: str) -> bool:
+    """Put text on the clipboard."""
+    data = ctypes.create_unicode_buffer(text)
+    size = ctypes.sizeof(data)
+    memory = kernel32.GlobalAlloc(2, size)  # Windows owns it once the clipboard has it
+    if not memory:
+        return False
+    ctypes.memmove(kernel32.GlobalLock(memory), data, size)
+    kernel32.GlobalUnlock(memory)
+    if _open_clipboard():
+        try:
+            user32.EmptyClipboard()
+            if user32.SetClipboardData(13, memory):
+                return True
+        finally:
+            user32.CloseClipboard()
+    kernel32.GlobalFree(memory)
+    return False
 
 
 def clipboard() -> str:
     """The text the user copied, or nothing."""
-    for _ in range(5):  # another program may be using it
-        if user32.OpenClipboard(None):
-            break
-        time.sleep(0.05)
-    else:
+    if not _open_clipboard():
         return ""
     try:
         data = user32.GetClipboardData(13)  # text

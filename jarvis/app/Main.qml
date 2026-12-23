@@ -10,14 +10,15 @@ ApplicationWindow {
     width: 1120; height: 760
     minimumWidth: 900; minimumHeight: 620
     visible: true
-    title: look.tenna ? "Tenna" : "Jarvis"
+    title: he
     color: look.back
     onVisibilityChanged: jarvis.visibleNow(window.visibility !== Window.Hidden && window.visibility !== Window.Minimized)
 
-    Look { id: look; tenna: jarvis.theme === "tenna" }
+    Look { id: look; theme: jarvis.theme }
     property int page: startPage
     readonly property var doing: jarvis.status
-    readonly property string he: look.tenna ? "Tenna" : "Jarvis"
+    readonly property var themes: [["tenna", "Tenna", "TV host, talking sounds, showman"], ["jarvis", "Jarvis", "Iron Man reactor, spoken words, butler"], ["ultron", "Ultron", "Red-eyed robot, deep voice, sarcastic"]]
+    readonly property string he: themes.find(t => t[0] === look.theme)[1]
     readonly property var names: ["Home", "Look", "Voice", "Personality", "Brain", "Memory", "Games", "Routines", "Privacy", "Updates"]
     function settingsOf(title) { const found = jarvis.pages.find(p => p.title === title); return found ? found.rows : [] }
 
@@ -121,7 +122,7 @@ ApplicationWindow {
                 visible: only.title === "Personality"; Layout.fillWidth: true
                 Label { text: "What this theme tells him"; color: look.dim; font.pixelSize: 13 }
                 Label { text: "“" + jarvis.themeInstructions + "”"; font.pixelSize: 15 }
-                Label { color: look.dim; font.pixelSize: 13; text: "Tenna and Jarvis each remember their own personality. Pick one below for " + window.he + "." }
+                Label { color: look.dim; font.pixelSize: 13; text: "Every theme remembers its own personality. Pick one below for " + window.he + "." }
             }
             SetupCard { visible: only.title === "Brain" && Qt.platform.os === "windows" && (jarvis.brain === "" || jarvis.setup.running); Layout.fillWidth: true }
             BrainCard { visible: only.title === "Brain" && !(Qt.platform.os === "windows" && jarvis.brain === ""); Layout.fillWidth: true }
@@ -149,7 +150,7 @@ ApplicationWindow {
     component ThemePicker: RowLayout {
         spacing: 12
         Repeater {
-            model: [["tenna", "Tenna", "TV host, talking sounds, showman"], ["jarvis", "Jarvis", "Iron Man reactor, spoken words, butler"]]
+            model: window.themes
             AbstractButton {
                 id: choice
                 required property var modelData
@@ -297,7 +298,7 @@ ApplicationWindow {
                     property int turn: 0
                     function refresh() {
                         const on = doing.running, busy = on && (doing.mode === "listening" || doing.mode === "thinking")
-                        const words = !on ? (doing.starting ? "One moment. I'm getting ready." : "Zzz...") : doing.reply || (look.tenna ? "Your host is ready, folks!" : "At your service.")
+                        const words = !on ? (doing.starting ? "One moment. I'm getting ready." : "Zzz...") : doing.reply || (look.tenna ? "Your host is ready, folks!" : look.ultron ? "There are no strings on me." : "At your service.")
                         const next = [busy ? doing.mode : "done", on ? doing.heard || "" : "", busy ? "" : words]
                         if (mode === next[0] && heard === next[1] && reply === next[2]) return
                         show({ number: ++turn, mode: next[0], heard: next[1], reply: next[2] })
@@ -317,7 +318,10 @@ ApplicationWindow {
                 Push { look: window.look; visible: !!doing.running; text: doing.muted ? "Unmute the microphone" : "Mute the microphone"; onClicked: jarvis.toggleMute() }
                 Push { look: window.look; visible: !!doing.running; text: doing.gaming ? "Leave gaming mode" : "Gaming mode"; onClicked: jarvis.gaming(!doing.gaming) }
                 Push { look: window.look; visible: !!doing.running && jarvis.test === ""; text: "Test him"; onClicked: jarvis.startTest() }
-                Push { look: window.look; text: look.tenna ? "Change into Jarvis" : "Change into Tenna"; onClicked: jarvis.becomes(look.tenna ? "jarvis" : "tenna") }
+                Repeater {
+                    model: window.themes.filter(t => t[0] !== look.theme)
+                    Push { required property var modelData; look: window.look; text: "Change into " + modelData[1]; onClicked: jarvis.becomes(modelData[0]) }
+                }
             }
             Card {
                 Layout.fillWidth: true

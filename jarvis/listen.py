@@ -9,6 +9,8 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable, Iterator
+from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
 
 import numpy as np
@@ -39,11 +41,33 @@ SOUNDS_LIKE = re.compile(
     re.IGNORECASE,
 )
 SOUNDS_LIKE_THRESHOLD = 0.1
-# In the Tenna theme he also wakes up on "Tenna". That model was made for this project from computer voices. It also likes
-# "ten of them", so what was said always has to include the name, or what the transcriber makes of it.
-TENNA_MODEL = Path(__file__).with_name("tenna.onnx")
-TENNA = re.compile(r"\b(?:t[ae]nn?(?:a|ah|er|or)|henna)\b", re.IGNORECASE)
-TENNA_FIRST = re.compile(rf"^\W*(?:(?:hey|hi|okay|ok|yo|so|um|uh)\W+)*{TENNA.pattern}", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class Name:
+    """What he is also called in one of the themes.
+
+    The wake word models for these were made for this project from computer voices. They also like things such as "ten of them", so
+    what was said always has to include the name, or what the transcriber makes of it.
+    """
+
+    called: str
+    spelled: str  # a pattern
+
+    @property
+    def model(self) -> Path:
+        return Path(__file__).with_name(f"{self.called.lower()}.onnx")
+
+    @cached_property
+    def anywhere(self) -> re.Pattern:
+        return re.compile(rf"\b(?:{self.spelled})\b", re.IGNORECASE)
+
+    @cached_property
+    def first(self) -> re.Pattern:
+        return re.compile(rf"^\W*(?:(?:hey|hi|okay|ok|yo|so|um|uh)\W+)*(?:{self.spelled})\b", re.IGNORECASE)
+
+
+NAMES = {"tenna": Name("Tenna", r"t[ae]nn?(?:a|ah|er|or)|henna"), "ultron": Name("Ultron", r"(?:[uaoe]l)tr(?:[aeo][nm]|ine?)|ultra n|hai?l ?tron")}
 SPEECH_THRESHOLD = 0.5
 PRE_ROLL = 1.0  # keep audio from just before detection, so the first word isn't cut off
 CHECK_SILENCE = 0.4  # first pause: act now if the command is already complete
@@ -147,14 +171,14 @@ class Ears:
         MODELS.mkdir(parents=True, exist_ok=True)
         download_models([WAKE_MODEL], target_directory=str(MODELS))
         self.wake = Model(
-            wakeword_models=[str(MODELS / f"{WAKE_MODEL}.onnx"), str(TENNA_MODEL)],
+            wakeword_models=[str(MODELS / f"{WAKE_MODEL}.onnx"), *(str(n.model) for n in NAMES.values())],
             inference_framework="onnx",
             melspec_model_path=str(MODELS / "melspectrogram.onnx"),
             embedding_model_path=str(MODELS / "embedding_model.onnx"),
         )
         self.wake_threshold = WAKE_THRESHOLD
-        self.tenna = False  # whether "Tenna" wakes him too
-        self.called_tenna = False  # whether the last command began with it
+        self.theme = ""  # some themes have a name that wakes him too
+        self.called = ""  # that name, if the last command began with it
         self.heard: list[np.ndarray] = []
         self.keep_listening = False  # set this after an answer to let the user simply reply
         self.saying: Callable[[], str] = str  # what Jarvis himself is saying right now, "" if nothing
@@ -169,27 +193,28 @@ class Ears:
         return False
 
     def _score(self, frame: np.ndarray) -> float:
-        """How much this sounds like his name. "Tenna" is never sure before it is written down."""
+        """How much this sounds like his name. The name of a theme is never sure before it is written down."""
         scores = self.wake.predict(frame)
-        tenna = scores.pop(TENNA_MODEL.stem)
-        return max(*scores.values(), min(tenna, SURE_THRESHOLD - 0.01) if self.tenna else 0.0)
+        others = {theme: scores.pop(theme, 0.0) for theme in NAMES}
+        return max(*scores.values(), min(others.get(self.theme, 0.0), SURE_THRESHOLD - 0.01))
 
     def _named(self, text: str) -> bool:
-        return bool(NAME.search(text) or self.tenna and TENNA.search(text))
+        name = NAMES.get(self.theme)
+        return bool(NAME.search(text) or name and name.anywhere.search(text))
 
     def _as_jarvis(self, text: str, woken: bool) -> str:
         """The command as if it began with "Jarvis", which is the only name the rest of the program knows."""
-        self.called_tenna = False
+        self.called, name = "", NAMES.get(self.theme)
         if woken and not NAME.search(text):
             text = SOUNDS_LIKE.sub(r"\1Jarvis", text)
-            if not NAME.search(text) and not (self.tenna and TENNA_FIRST.match(text)):
+            if not NAME.search(text) and not (name and name.first.match(text)):
                 text = like_jarvis(text, 0.5) or text  # he was called for sure by now
         text = fix_verb(NAME.sub("Jarvis", text, count=1))  # the rest of the program doesn't know every spelling
-        found = (TENNA if woken else TENNA_FIRST).search(text) if self.tenna else None
+        found = (name.anywhere if woken else name.first).search(text) if name else None
         if not found or ((jarvis := NAME.search(text)) and jarvis.start() < found.start()):
             return text
-        self.called_tenna = True
-        return fix_verb(text[: TENNA.search(text).start()] + "Jarvis" + text[found.end() :])
+        self.called = name.called
+        return fix_verb(text[: name.anywhere.search(text).start()] + "Jarvis" + text[found.end() :])
 
     def commands(
         self,
