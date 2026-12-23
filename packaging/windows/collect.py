@@ -6,7 +6,8 @@ from pathlib import Path
 
 UNUSED = {  # folders and files, from the top of what is copied
     "tcl", "include", "libs", "Doc", "Scripts", "share", "bin", "pip", "Lib/test", "Lib/idlelib", "Lib/tkinter", "Lib/ensurepip", "Lib/lib2to3",
-    "Lib/turtledemo", "Lib/site-packages/pip", "PySide6/translations", "PySide6/typesystems", "PySide6/glue", "PySide6/include", "PySide6/metatypes",
+    "Lib/turtledemo", "Lib/site-packages/pip", "Lib/site-packages/setuptools", "Lib/site-packages/pkg_resources",
+    "Lib/site-packages/_distutils_hack", "Lib/site-packages/distutils-precedence.pth", "Lib/venv", "PySide6/translations", "PySide6/typesystems", "PySide6/glue", "PySide6/include", "PySide6/metatypes",
     "PySide6/doc", "PySide6/plugins/designer", "PySide6/plugins/sqldrivers", "PySide6/plugins/qmltooling",
 }  # fmt: skip
 ENDINGS = (".pyi", ".qmltypes", ".pdb", ".lib")

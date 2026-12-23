@@ -25,7 +25,28 @@ cp "$source_dir/pyproject.toml" "$source_dir/packaging/jarvis-boot.py" "$files/c
 printf '@"%%~dp0..\\python\\python.exe" -X utf8 -I "%%~dp0..\\code\\jarvis-boot.py" %%*\r\n' > "$files/bin/jarvis.cmd"
 
 QT_QPA_PLATFORM=offscreen uv run --quiet --project "$source_dir" python "$source_dir/packaging/windows/icon.py" "$source_dir/jarvis/app/icon.svg" "$files/jarvis.ico"
-echo "1 ICON \"$files/jarvis.ico\"" > "$work/jarvis.rc"
+# What Windows shows under Properties, Details.
+cat > "$work/jarvis.rc" <<DETAILS
+1 ICON "$files/jarvis.ico"
+1 VERSIONINFO
+FILEVERSION ${version//./,},0
+PRODUCTVERSION ${version//./,},0
+BEGIN
+  BLOCK "StringFileInfo" BEGIN
+    BLOCK "040904B0" BEGIN
+      VALUE "FileDescription", "Jarvis, a voice assistant"
+      VALUE "ProductName", "Jarvis"
+      VALUE "OriginalFilename", "Jarvis.exe"
+      VALUE "FileVersion", "$version"
+      VALUE "ProductVersion", "$version"
+      VALUE "Comments", "https://github.com/RADSLIME1OnVR/jarvis-app"
+    END
+  END
+  BLOCK "VarFileInfo" BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END
+DETAILS
 x86_64-w64-mingw32-windres "$work/jarvis.rc" -O coff -o "$work/jarvis.res"
 x86_64-w64-mingw32-gcc -Os -s -municode -mwindows -o "$files/Jarvis.exe" "$source_dir/packaging/windows/launcher.c" "$work/jarvis.res"
 makensis -V2 -DVERSION="$version" -DFILES="$files" -DOUT="$work/Jarvis-Setup.exe" "$source_dir/packaging/windows/installer.nsi"

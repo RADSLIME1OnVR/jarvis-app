@@ -22,6 +22,8 @@ VIProductVersion "${VERSION}.0"
 VIAddVersionKey "ProductName" "Jarvis"
 VIAddVersionKey "FileDescription" "Jarvis installer"
 VIAddVersionKey "FileVersion" "${VERSION}"
+VIAddVersionKey "ProductVersion" "${VERSION}"
+VIAddVersionKey "Comments" "https://github.com/RADSLIME1OnVR/jarvis-app"
 VIAddVersionKey "LegalCopyright" ""
 
 ; Ask a listening Jarvis to close, and wait until his files are free.

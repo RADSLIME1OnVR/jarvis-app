@@ -1,6 +1,6 @@
 [project]
 name = "jarvis"
-version = "1.0.11"
+version = "1.0.12"
 description = "Say 'Hey Jarvis, open Vesktop' and it opens"
 # openWakeWord needs tflite-runtime, which has no builds for Python 3.12 or newer.
 requires-python = ">=3.11,<3.12"
