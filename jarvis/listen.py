@@ -167,6 +167,7 @@ class Microphone:
 class Ears:
     check: Callable[[np.ndarray], str] | None = None  # writes down what was said without expecting his name
     name_last = True  # whether the request may come before his name
+    patience = 0.0  # seconds to wait for the next words, if it isn't the usual time
     asked = False  # whether his last answer was a question, which takes a moment to think about
 
     def __init__(self) -> None:
@@ -318,7 +319,7 @@ class Ears:
                     print("That came from a call or video, so I ignored it.", flush=True)
                     return None
                 return text
-            if total >= (AFTER_QUESTION if self.asked else FOLLOW_UP):
+            if total >= (self.patience or (AFTER_QUESTION if self.asked else FOLLOW_UP)):
                 break
         return None
 

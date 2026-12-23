@@ -125,6 +125,10 @@ Experimental (new, may still change; each has a switch on the Experimental page)
 - Lists: "Jarvis, add milk and eggs to my shopping list", "what's on my to-do list?", "cross off milk from my shopping list", "clear my shopping list"
 - Math and units: "what's 15 percent of 80?", "12 times 7", "how many ounces in 2 pounds?", "70 fahrenheit in celsius"
 - Let him pick: "flip a coin", "roll two dice", "pick pizza or tacos", "what should I play?" (one of your installed Steam games, rather one you left alone for a while)
+- Dictation: "start dictation", and he types every sentence into the window you are using. "Press enter" on its own presses Enter. Say "stop" when you're done; after a quiet minute he stops by himself.
+- Voice notes: "take a note", "note that the boss is weak to fire", "what did I write down today?", "read my last note", "delete that note". They are in `Jarvis notes.md` in your Documents folder.
+- Reading: "read this to me" reads the text you selected, or what you copied. Selected text needs `wl-clipboard` on Linux; on Windows, copy it first.
+- Days: "how many days until Christmas?", "what day is July 4th?"
 - Study: "quiz me on my history notes" asks five questions from a document in Downloads, Documents or Desktop, or from your library, and checks your answers. It needs the brain, and he can make mistakes.
 - Breaks: pick how long you want to play before he suggests one. Off until you choose a time.
 - Screen time: "what's my screen time today?", "how long did I use Discord this week?" Off until you turn it on. He writes down only the names of the apps, on this PC, and deletes them after 30 days.

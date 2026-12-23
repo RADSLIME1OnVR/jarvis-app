@@ -236,6 +236,16 @@ class Speaker:
                 self.words = self.words or Voice(self.volume, self.robot)
                 self.voice.play(*self.words.sound(text), text)
 
+    def aloud(self, text: str) -> None:
+        """Say it in words, also in the theme that only makes talking sounds, because the user asked to hear it."""
+        if self.voice and self.voice.kind.model:
+            self.voice.speak(text)
+        else:
+            self.words = self.words or Voice(self.volume, self.robot)
+            if not self.voice:
+                self.voice = self.words  # so it can be stopped
+            self.voice.play(*self.words.sound(text), text)
+
     def blip(self, text: str) -> None:
         """Talking sounds in place of a voice, for answers that are only shown."""
         if self.voice and not self.voice.talking():

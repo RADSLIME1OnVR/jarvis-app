@@ -21,7 +21,7 @@ def say(text):
     [
         ("Jarvis, what's 15 percent of 80?", "That's 12."), ("what is 12 times 7", "That's 84."), ("How much is 100 divided by 8?", "That's 12.5."), ("what's twelve times seven?", "That's 84."),
         ("what's 2 plus 3 times 4", "That's 14."), ("What's 12x7?", "That's 84."), ("calculate 1,200 minus 350", "That's 850."), ("what is the square root of 144", "That's 12."),
-        ("20% off 50", "That's 40."), ("what's 9 squared?", "That's 81."), ("What's 5 divided by 0?", "You can't divide by zero."), ("what's 3.5 times 2?", "That's 7."), ("what percent of 80 is 20?", "25 percent."),
+        ("What's fifteen per cent of eighty", "That's 12."), ("how much is a hundred divided by four", "That's 25."), ("how many ounces are in two pounds", "2 pounds are 32 ounces."), ("20% off 50", "That's 40."), ("what's 9 squared?", "That's 81."), ("What's 5 divided by 0?", "You can't divide by zero."), ("what's 3.5 times 2?", "That's 7."), ("what percent of 80 is 20?", "25 percent."),
         ("What's 5 miles in kilometers?", "5 miles are 8.05 kilometers."), ("how many ounces are in 2 pounds?", "2 pounds are 32 ounces."), ("70 fahrenheit in celsius", "70 degrees Fahrenheit is 21.1 degrees Celsius."),
         ("convert 100 degrees celsius to fahrenheit", "100 degrees Celsius is 212 degrees Fahrenheit."), ("how many minutes in a day?", "1 day is 1,440 minutes."), ("60 miles per hour in kph", "60 miles per hour are 96.56 kph."), ("how many feet are in a mile", "1 mile is 5,280 feet."),
     ],

@@ -2,12 +2,16 @@
 
 import re
 
-from . import lists, maths, picks, quiz, screentime
+from . import aloud, countdown, dictation, lists, maths, notes, picks, quiz, screentime
 from .apps import load_config, normalize
 from .commands import WAKE, Reply, strip_wake_word
 
 # The setting, whether it is on unless the user says otherwise, and what answers. Each gets the command and the words as they were said.
 FEATURES = [
+    ("notes", True, notes.handle),  # first, because he may be waiting for the words of a note
+    ("dictation", True, dictation.handle),
+    ("read_aloud", True, aloud.handle),
+    ("countdown", True, countdown.handle),
     ("lists", True, lists.handle),
     ("math", True, maths.handle),
     ("picks", True, picks.handle),

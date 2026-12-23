@@ -22,7 +22,7 @@ from .gamefiles import handle_game_files, press
 from .hearing import names_here, repair
 from .history import note, note_error, recent
 from .memory import Memory, handle_memory, is_memory_question
-from . import ask, briefing, captures, clipboard, clips, diagnostics, documents, endings, experimental, focusing, followup, library, party, plugins, routines, screen, screentime, sessions, sight, state, tasks, timers, workspaces
+from . import ask, briefing, captures, clipboard, clips, diagnostics, dictation, documents, endings, experimental, focusing, followup, library, party, plugins, routines, screen, screentime, sessions, sight, state, tasks, timers, workspaces
 from .pc import WINDOWS
 from .playlists import handle_playlists
 from .playtime import handle_playtime
@@ -109,11 +109,11 @@ def _respond(text: str, brain, searcher: Callable[..., str | None]) -> Reply:
 
     if reply := party.handle_party(text, brain):  # first, because an answer in a game can look like anything
         return reply
+    if reply := experimental.handle_experimental(text, brain):
+        return reply
     if reply := timers.handle_timers(text):
         return reply
     if reply := routines.handle_routines(text):
-        return reply
-    if reply := experimental.handle_experimental(text, brain):
         return reply
     if reply := briefing.handle_briefing(text, user_name()):
         return reply
@@ -597,6 +597,14 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
             continue
         if recording:
             speak.wait()  # a recording doesn't pause while he talks
+        if dictation.is_on():
+            typed = dictation.hear(text)
+            say("Typing..." if typed.private else typed.text)  # the words are in the window already
+            if typed.important:
+                speak(typed.text, True)
+            # What was said while he typed is kept, because the user just goes on talking.
+            ears.keep_listening, ears.patience = dictation.is_on(), dictation.QUIET if dictation.is_on() else 0.0
+            continue
         text = repair(text, makes_sense)
         said = as_called(text, ears.called)
         print(f"Heard: {said}", flush=True)
@@ -700,7 +708,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
             note_error(f"doing {text!r}", error)
             reply = Reply("Something went wrong with that. To see what, run jarvis history.")
         reply = replace(reply, text=add_quip(reply.text, personality))
-        ending = endings.after(text, reply.text, settings)
+        ending = "" if reply.aloud or dictation.is_on() else endings.after(text, reply.text, settings)
         if settings.get("history") is not False:
             note(text, "(about a text of yours)" if reply.private else reply.text)
         clipboard.last_answer = reply.text
@@ -708,14 +716,19 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         print(f"({time.monotonic() - started:.1f} seconds to answer)", flush=True)
         if brain and (slow := brain.why_slow()):
             print(slow, flush=True)
-        if current.talkative or reply.chat or is_question(text):
+        if reply.aloud:
+            speak.aloud(reply.text)
+        elif current.talkative or reply.chat or is_question(text):
             if ending and not reply.important and settings["speak"] == "sometimes" and not speak.blips_only():
                 speak(ending, True)  # nobody needs to hear what was typed, but the ending always comes
             else:
                 speak(f"{reply.text} {ending}".strip(), reply.important)
-        blip_if_quiet(f"{reply.text} {ending}".strip())
+        if not reply.aloud:
+            blip_if_quiet(f"{reply.text} {ending}".strip())
         ears.asked = reply.text.rstrip().endswith("?")
         ears.keep_listening = reply.chat and current.conversation and settings.get("conversation") is not False
+        if dictation.is_on():
+            ears.keep_listening, ears.patience = True, dictation.QUIET
         if microphone:
             microphone.forget()
 

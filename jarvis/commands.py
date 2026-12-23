@@ -53,6 +53,7 @@ class Reply:
     chat: bool = False  # True for an answer the user may want to reply to
     private: bool = False  # True for what the user copied, which is never written down
     understood: bool = True  # False when the brain, if there is one, should have a go
+    aloud: bool = False  # True for text that has to be said in words, whatever voice is on
 
 
 def strip_wake_word(text: str) -> str:

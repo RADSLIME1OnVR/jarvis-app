@@ -6,7 +6,7 @@ import operator
 import re
 
 from .commands import Reply
-from .timers import _number
+from .timers import ONES, TENS, _number
 
 _SIGNS = [
     (r"(\d)\s*[x×]\s*(\d)", r"\1 * \2"), (r"\b(?:times|multiplied by)\b", "*"), (r"\b(?:divided by|over)\b|÷", "/"), (r"\bplus\b", "+"), (r"\bminus\b", "-"),
@@ -37,6 +37,19 @@ CONVERT = [
 ]
 HEAT = {"fahrenheit": "f", "f": "f", "celsius": "c", "c": "c", "centigrade": "c", "kelvin": "k", "k": "k"}
 CALLED = {"f": "degrees Fahrenheit", "c": "degrees Celsius", "k": "kelvin"}
+
+
+_WORDS = re.compile(rf"\b(?:an? hundred|one hundred|(?:{'|'.join([*TENS, *ONES])})(?:[ -](?:{'|'.join([*TENS, *ONES])}))*)\b", re.IGNORECASE)
+
+
+def _digits(words: str) -> str:
+    """ "fifteen per cent of eighty" becomes "15 percent of 80"."""
+
+    def number(found: re.Match) -> str:
+        said = found[0].lower().replace("-", " ")
+        return "100" if said.endswith("hundred") else str(int(_number(said) or 0))
+
+    return _WORDS.sub(number, re.sub(r"\bper cent\b", "percent", words, flags=re.IGNORECASE))
 
 
 def _shown(value: float) -> str:
@@ -114,6 +127,7 @@ def _convert(words: str) -> str | None:
 
 
 def handle(command: str, said: str) -> Reply | None:
+    said = _digits(said)
     try:
         if answer := _convert(said):
             return Reply(answer, chat=True)
