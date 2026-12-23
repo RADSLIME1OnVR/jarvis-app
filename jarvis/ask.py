@@ -1,0 +1,55 @@
+"""Questions before something that is hard to take back. Only a clear "yes" soon after the question does it."""
+
+import re
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from .commands import Reply
+
+YES = re.compile(r"^(?:yes|yeah|yep|yup|sure|do it|go ahead|yes (?:please|do it|sure|go ahead|shut it down|restart it)|i m sure|sounds good)$")
+NO = re.compile(r"^(?:no|nope|no (?:thanks|thank you)|never ?mind|don t(?: do (?:it|that))?|cancel(?: (?:it|that|the .+))?|stop(?: it)?)$")
+
+
+@dataclass
+class Waiting:
+    do: Callable[[], Reply]
+    until: float
+    otherwise: str  # what he says to a no
+
+
+_waiting: Waiting | None = None
+
+
+def first(question: str, do: Callable[[], Reply], otherwise: str = "OK, I won't.", seconds: float = 30.0) -> Reply:
+    """Ask, and remember what a yes would mean."""
+    global _waiting
+    _waiting = Waiting(do, time.monotonic() + seconds, otherwise)
+    return Reply(f"{question} Say yes or no.", chat=True)
+
+
+def forget() -> None:
+    global _waiting
+    _waiting = None
+
+
+def is_waiting() -> bool:
+    return _waiting is not None and time.monotonic() < _waiting.until
+
+
+def is_answer(command: str) -> bool:
+    """Whether this can be about the question he asked. Anything else means the user moved on."""
+    return bool(YES.match(command) or NO.match(command))
+
+
+def answer(command: str) -> Callable[[], Reply] | None:
+    """What to do now that the user said yes or no, if there was a question."""
+    if not is_waiting() or not is_answer(command):
+        return None
+    waiting = _waiting
+
+    def done() -> Reply:
+        forget()
+        return waiting.do() if YES.match(command) else Reply(waiting.otherwise)
+
+    return done

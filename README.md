@@ -95,6 +95,18 @@ What you copied:
 
 He only looks at what you copied when you ask, and leaves it out of his history.
 
+Your documents (needs the brain, and stays on your PC):
+
+- "Jarvis, summarize my history essay", "summarize the latest PDF in my downloads", "read the document homework"
+- "What does my homework say about the poster?", then "what does it say about the due date?"
+- He looks in Downloads, Documents and Desktop, or the folder you name. He reads PDF, Word, OpenDocument, PowerPoint, text and web pages. He can't read a PDF that only has pictures of pages. He only reads, and changes nothing.
+
+Workspaces, which are the apps you have open and where their windows are:
+
+- "Jarvis, save my workspace as editing"
+- "Jarvis, restore my editing workspace" opens the apps that are missing and puts the windows back
+- "What workspaces do I have?", "forget my editing workspace". Games are left out. Browsers and editors decide themselves which tabs and files come back.
+
 Headset, brightness and power:
 
 - "Jarvis, switch to my headset", "switch to my speakers", or "switch the sound to" and a word from the device's name
@@ -337,6 +349,7 @@ Say "Jarvis, stop" to interrupt him while he is talking.
 
 ## When something goes wrong
 
+- "Jarvis, run diagnostics" tests his hearing, voice, brain, microphone, permissions and the programs he needs, and says what is wrong. There is a button for it on the Updates page, and `jarvis check` does it in a terminal. It only looks and changes nothing.
 - `jarvis history` shows the last things he heard and answered, and any errors. It stays on your PC, in `~/.local/state/jarvis/history.log`, and includes the words you dictate. To turn it off: `jarvis set history false`
 - `jarvis update --undo` goes back to the version from before the last update. If a new version can't start at all, that happens by itself.
 
@@ -400,3 +413,5 @@ words = ["Zorchard"]     # unusual names Jarvis should recognize
 ## For developers
 
 Run the tests with `uv run pytest`.
+
+PDF files are read with [pypdf](https://github.com/py-pdf/pypdf) (BSD license, included in `jarvis/pypdf.whl`).

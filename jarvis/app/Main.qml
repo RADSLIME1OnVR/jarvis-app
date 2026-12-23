@@ -436,6 +436,21 @@ ApplicationWindow {
                 }
                 Connections { target: jarvis; function onUpdated(worked, text) { get.busy = false; outcome.text = text } }
             }
+            Card {
+                Layout.fillWidth: true
+                Label { text: "Something not working? This tests his hearing, voice, brain and permissions, and says what is wrong. It changes nothing." }
+                Repeater {
+                    model: jarvis.checks
+                    RowLayout {
+                        required property var modelData
+                        Layout.fillWidth: true; spacing: 10
+                        Rectangle { Layout.alignment: Qt.AlignTop; Layout.topMargin: 6; width: 9; height: 9; radius: 5; color: ({ "ok": "#4cc38a", "warning": "#f0b429", "broken": "#e5534b" })[modelData.state] }
+                        Label { Layout.preferredWidth: 150; Layout.fillWidth: false; Layout.alignment: Qt.AlignTop; text: modelData.part }
+                        Label { Layout.fillWidth: true; text: (modelData.state === "ok" ? "" : modelData.state === "broken" ? "Not working. " : "Note: ") + modelData.text }
+                    }
+                }
+                Push { look: window.look; enabled: !jarvis.lookingAround; text: jarvis.lookingAround ? "Checking, up to a minute..." : jarvis.checks.length ? "Check again" : "Run diagnostics"; onClicked: jarvis.checkAll() }
+            }
         }
     }
 

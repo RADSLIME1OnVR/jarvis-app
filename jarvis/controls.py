@@ -7,6 +7,7 @@ from collections.abc import Callable
 from jeepney import DBusAddress, MessageType, new_method_call
 from jeepney.io.blocking import open_dbus_connection
 
+from . import ask
 from .apps import App
 from .commands import Reply, find_named, normalize
 from .captures import capture
@@ -48,6 +49,8 @@ DESKTOP = [
 def control(command: str, apps: list[App], aliases: dict[str, list[str]]) -> Callable[[], Reply] | None:
     """The action for this command, not done yet."""
     command = normalize(command)
+    if answered := ask.answer(command):
+        return answered
     if captured := capture(command):
         return captured
     if pressed := button(command):

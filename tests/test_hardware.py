@@ -1,8 +1,7 @@
-import time
-
 import pytest
 
-from jarvis import hardware
+from jarvis import ask, hardware
+from jarvis.apps import normalize
 from jarvis.hardware import Device
 from jarvis.hearing import fix_verb, like_jarvis, repair
 
@@ -14,7 +13,7 @@ SCREEN = Device("c", "GB206 High Definition Audio Controller Digital Stereo (HDM
 @pytest.fixture
 def pc(monkeypatch):
     done = []
-    hardware.forget()
+    ask.forget()
     monkeypatch.setattr(hardware, "devices", lambda microphone: [Device("m", "Blue Yeti")] if microphone else [HEADSET, SPEAKER, SCREEN])
     monkeypatch.setattr(hardware, "use", lambda device, microphone: done.append(device.id))
     monkeypatch.setattr(hardware, "power", lambda what: done.append(what) or True)
@@ -25,7 +24,7 @@ def pc(monkeypatch):
     monkeypatch.setattr(hardware, "known_bluetooth", lambda name: name == "galaxy buds")
     monkeypatch.setattr(hardware, "change_brightness", lambda level, step: done.append((level, step)) or [50])
     yield done
-    hardware.forget()
+    ask.forget()
 
 
 @pytest.mark.parametrize(
@@ -49,20 +48,20 @@ def test_leaves_other_sentences_alone(pc, said):
 
 def test_asks_before_the_pc_goes_off(pc):
     assert "Should I really shut down" in hardware.hardware("shut down my pc")().text and pc == []
-    hardware.hardware("yes")()
-    assert pc == ["off"] and hardware.hardware("yes") is None  # only once
+    ask.answer("yes")()
+    assert pc == ["off"] and ask.answer("yes") is None  # only once
     hardware.hardware("restart the computer")()
-    assert "leave it on" in hardware.hardware("no")().text and hardware.hardware("yes") is None
+    assert "leave it on" in ask.answer("no")().text and ask.answer("yes") is None
     hardware.hardware("restart the computer")()
-    hardware._asked = ("restart", time.monotonic() - 31)
-    assert hardware.hardware("yes") is None and pc == ["off"]
+    ask._waiting.until -= 31
+    assert ask.answer("yes") is None and pc == ["off"]
     hardware.hardware("yes restart the pc")()
     assert pc == ["off", "restart"]
 
 
 def test_only_a_real_answer_keeps_the_question():
-    assert hardware.is_answer("yes") and hardware.is_answer("shut down the pc")
-    assert not hardware.is_answer("open steam") and not hardware.is_answer("no")
+    assert ask.is_answer("yes") and ask.is_answer(normalize("No, thanks."))
+    assert not ask.is_answer("open steam") and not ask.is_answer("stop the music") and not ask.is_answer("ok")
 
 
 def test_asks_which_one_and_says_what_there_is(pc, monkeypatch):

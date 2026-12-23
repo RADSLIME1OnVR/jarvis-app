@@ -51,6 +51,8 @@ class Bridge(QObject):
         self._starting: subprocess.Popen | None = None
         self._jobs: set[QProcess] = set()
         self._brain_check = ""
+        self._checks: list[dict] = []
+        self._looking_around = False
         self._checking = self._check_again = False
         self._setup = {"running": False, "part": 0.0, "text": "", "problem": "", "pc": ""}
         self._start_again = self._test_next = False
@@ -552,6 +554,33 @@ class Bridge(QObject):
     @Slot(bool)
     def startWithPc(self, wanted: bool) -> None:
         self._try(lambda: places.start_with_pc(wanted))
+
+    # ---- are all of his parts working?
+
+    @Property("QVariantList", notify=changed)
+    def checks(self) -> list:
+        return self._checks
+
+    @Property(bool, notify=changed)
+    def lookingAround(self) -> bool:
+        return self._looking_around
+
+    @Slot()
+    def checkAll(self) -> None:
+        if self._looking_around:
+            return
+
+        def done(_, words: str) -> None:
+            rows = [line.split("\t") for line in words.splitlines()]
+            self._checks = [{"state": r[0], "part": r[1], "text": r[2]} for r in rows if len(r) == 3 and r[0] in ("ok", "warning", "broken")]
+            self._looking_around = False
+            if not self._checks:
+                self.said.emit("The check didn't work. " + (words.splitlines() or [""])[-1])
+            self.changed.emit()
+
+        self._looking_around, self._checks = True, []
+        self.changed.emit()
+        self._run(["check", "--lines"], done)
 
     @Slot(result=str)
     def past(self) -> str:

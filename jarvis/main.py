@@ -16,12 +16,12 @@ from .commands import GO_TO, HELLO, OPEN, WAKE, Reply, greeting, handle, is_brai
 from .folders import handle_folder
 from .controls import control
 from .discord import is_where_question, where
+from .documents import handle_documents
 from .games import watch
-from .hardware import forget as forget_question, is_answer
 from .hearing import names_here, repair
 from .history import note, note_error, recent
 from .memory import Memory, handle_memory, is_memory_question
-from . import captures, clipboard, followup, routines, screen, sight, state
+from . import ask, captures, clipboard, diagnostics, documents, followup, routines, screen, sight, state, workspaces
 from .pc import WINDOWS
 from .playlists import handle_playlists
 from .playtime import handle_playtime
@@ -41,7 +41,7 @@ sight.out_of_the_way = panel.aside
 
 
 def say(message: str, private: bool = False) -> None:
-    print("(An answer about what you copied, which I don't write down.)" if private else message, flush=True)
+    print("(An answer about a text of yours, which I don't write down.)" if private else message, flush=True)
     state.tell(mode="done", reply=message)
     if panel.answer(message):
         return
@@ -117,6 +117,8 @@ def _respond(text: str, brain, searcher: Callable[..., str | None]) -> Reply:
         return Reply(where(), chat=True)
     if reply := handle_memory(text, brain.memory if brain else Memory(), getattr(brain, "chat", None)):
         return reply
+    if reply := diagnostics.handle_diagnostics(text, brain):
+        return reply
     if is_brain_check(text):
         from .brain import check_up
 
@@ -133,6 +135,10 @@ def _respond(text: str, brain, searcher: Callable[..., str | None]) -> Reply:
         return open_ready(app, new)
 
     if reply := clipboard.handle_clipboard(text, brain, apps, aliases, ready, go_to_chat):
+        return reply
+    if reply := handle_documents(text, brain):
+        return reply
+    if reply := workspaces.handle_workspaces(text, apps):
         return reply
     if followup.is_result(strip_wake_word(text)):
         return followup.open_nth(strip_wake_word(text))
@@ -480,7 +486,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         command = strip_wake_word(text)
         return bool(
             is_where_question(command) or is_brain_check(text) or is_memory_question(text) or is_clip(text) or is_goodbye(text) or is_shut_down(text)
-            or clipboard.is_short(command) or followup.is_result(command) or followup.is_full_screen(command)
+            or clipboard.is_short(command) or workspaces.is_about(command) or diagnostics.is_about(command) or followup.is_result(command) or followup.is_full_screen(command)
             or requested_mode(text) or screen.requested(text) is not None or screen.requested_theme(text) or requested_voice(command) or wanted_personality(text)
         )  # fmt: skip
 
@@ -488,7 +494,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         apps, aliases = installed(), load_aliases()
         command = strip_wake_word(text)
         return bool(
-            routines.find_routine(text) or routines.is_making(text) or control(command, apps, aliases) or split_steps(text) or simple(text) or clipboard.is_about(command)
+            routines.find_routine(text) or routines.is_making(text) or control(command, apps, aliases) or split_steps(text) or simple(text) or clipboard.is_about(command) or documents.is_about(command)
             or play_request(command, apps, aliases) or search_request(command) or OPEN.search(command) or HELLO.match(command)
         )  # fmt: skip
 
@@ -533,9 +539,9 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         refresh()
         state.tell(mode="thinking", heard=said, reply="")
         panel.heard(said)
-        if not is_answer(strip_wake_word(text) or normalize(text)):
-            forget_question()  # a "yes" to something else must never shut down the PC
-        if is_goodbye(text):
+        if not ask.is_answer(strip_wake_word(text) or normalize(text)):
+            ask.forget()  # a "yes" to something else must never shut down the PC
+        if is_goodbye(text) and not ask.is_waiting():  # a "no" is an answer then
             print("OK.", flush=True)
             continue
         if theme := screen.requested_theme(text):
@@ -631,7 +637,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         reply = replace(reply, text=add_quip(reply.text, personality))
         ending = ending_for(text, reply.text, settings.get("ending"))
         if settings.get("history") is not False:
-            note(text, "(about what was copied)" if reply.private else reply.text)
+            note(text, "(about a text of yours)" if reply.private else reply.text)
         clipboard.last_answer = reply.text
         say(f"{reply.text} {ending}".strip(), reply.private)
         print(f"({time.monotonic() - started:.1f} seconds to answer)", flush=True)
@@ -662,6 +668,8 @@ def main(mode: str = "") -> None:
     commands.add_parser("apps", help="list the apps Jarvis can open")
     commands.add_parser("mute", help="mute or unmute the running Jarvis; made for a keyboard shortcut")
     commands.add_parser("config", help="change the settings")
+    checking = commands.add_parser("check", help="test every part of Jarvis: hearing, voice, brain, permissions and more")
+    checking.add_argument("--lines", action="store_true", help=argparse.SUPPRESS)  # for the window
     commands.add_parser("usage", help="show what Jarvis and other programs use right now")
     context = commands.add_parser("context", help="show what Jarvis knows about you, or remove something: jarvis context forget 2")
     context.add_argument("forget", nargs="?", choices=["forget"])
@@ -692,7 +700,14 @@ def main(mode: str = "") -> None:
 
             routine = routines.find_routine(text)
             answer = (routines.run(routine[1], do_step) if routine else respond(text, brain)).text
-            answer = answer.replace("Say yes or no.", "If so, type: yes, shut down the PC." if "shut down" in answer else "If so, type: yes, restart the PC.")
+            if ask.is_waiting() and sys.stdin.isatty():
+                print(answer, flush=True)
+                answer = ask.answer(normalize(input("> ")) or "no")
+                answer = answer().text if answer else "OK, I won't."
+            elif re.search(r"shut down|restart", answer):
+                answer = answer.replace("Say yes or no.", f"If so, type: yes, {'shut down' if 'shut down' in answer else 'restart'} the PC.")
+            else:
+                answer = answer.replace("Say yes or no.", "I only do this after a yes, so ask me out loud, or in a terminal.")
             say(f"{answer} {ending_for(text, answer, load_config().get('voice', {}).get('ending'))}".strip())
         elif args.command == "apps":
             print("\n".join(sorted((a.name for a in find_apps()), key=str.lower)))
@@ -700,6 +715,11 @@ def main(mode: str = "") -> None:
             print(press_mute())
         elif args.command == "config":
             print(edit_config())
+        elif args.command == "check":
+            if not args.lines:
+                print("Checking every part, this can take half a minute...", flush=True)
+            checks = diagnostics.look(load_brain(), load_config().get("voice", {}))
+            print(diagnostics.lines(checks) if args.lines else diagnostics.written(checks))
         elif args.command == "usage":
             from .usage import report
 

@@ -127,6 +127,7 @@ def handle_clipboard(text: str, brain, apps: list[App], aliases: dict[str, list[
         return Reply("I need my brain for that. Set it up on the Brain page of my app.")
     from .brain import NoBrain
 
+    print("Reading what you copied...", flush=True)
     try:
         answer = brain.work_on(WAKE.sub("", text.strip(), count=1), copied[:LONGEST])
     except NoBrain as error:

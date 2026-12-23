@@ -14,7 +14,7 @@ OPENINGS = (
     "open", "close", "play", "pause", "pause the music", "skip this song", "clip that", "gaming mode", "normal mode", "change into Tenna", "change into Jarvis", "change into Ultron",
     "deafen me on Discord", "undeafen me", "mute me", "unmute me", "set the volume to", "minimize", "maximize", "take a screenshot", "type", "search", "search for",
     "analyze this", "turn on your screen", "turn off your screen", "remember that", "go to", "what", "how", "when I say", "save this playlist as", "switch to", "switch to my headset",
-    "switch to my speakers", "lock the PC", "shut down the PC", "turn the brightness", "turn on Bluetooth", "open the first result", "open the second result", "open the third result", "put it in full screen", "summarize this", "what's on my clipboard", "paste that", "copy that",
+    "switch to my speakers", "lock the PC", "shut down the PC", "turn the brightness", "turn on Bluetooth", "open the first result", "open the second result", "open the third result", "put it in full screen", "summarize this", "summarize the document", "run diagnostics", "save my workspace as", "restore my workspace", "what's on my clipboard", "paste that", "copy that",
 )  # fmt: skip
 # Whole commands that mean the same however they are misheard. Only those that are easy to undo.
 FIXED = (

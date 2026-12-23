@@ -3,13 +3,13 @@
 import json
 import re
 import subprocess
-import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
 from jeepney import DBusAddress, MessageType, Properties, new_method_call
 from jeepney.io.blocking import open_dbus_connection
 
+from . import ask
 from .commands import Reply
 from .pc import WINDOWS
 
@@ -38,12 +38,6 @@ PC = r"(?:the |my |this )?(?:pc|p c|computer|laptop|machine|system)"
 LOCK = re.compile(rf"^(?:please )?lock (?:{PC}|(?:the |my )?screen)$")
 SLEEP = re.compile(rf"^(?:please )?(?:put {PC} to sleep|suspend {PC}|sleep {PC})$")
 POWER = re.compile(rf"^(?:please )?(?P<sure>yes |really )?(?:(?:shut ?down|shut off|turn off|power off|power down|(?P<again>restart|reboot)) {PC}|(?:shut|turn|power) {PC} (?:down|off))$")  # fmt: skip
-YES = re.compile(r"^(?:yes|yeah|yep|yup|sure|do it|go ahead|yes (?:please|do it|sure|go ahead|shut it down|restart it)|i m sure)$")
-CANCEL = re.compile(rf"^(?:no|nope|never ?mind|don t|cancel(?: (?:it|that|the (?:shut ?down|restart|reboot)))?|stop the shut ?down|don t (?:shut ?down|restart|turn off)(?: {PC})?)$")
-PATIENCE = 30.0  # seconds in which "yes" counts
-
-_asked: tuple[str, float] | None = None  # "off" or "restart", and when he asked whether to do it
-
 
 @dataclass(frozen=True)
 class Device:
@@ -55,11 +49,6 @@ class Device:
 
 def hardware(command: str) -> Callable[[], Reply] | None:
     """The action for this command, not done yet."""
-    if waiting := _asked and time.monotonic() - _asked[1] < PATIENCE and _asked[0]:
-        if YES.match(command):
-            return lambda: _power(waiting)
-        if CANCEL.match(command):
-            return _forget
     if found := POWER.match(command):
         what = "restart" if found["again"] else "off"
         return (lambda: _power(what)) if found["sure"] else lambda: _ask_first(what)
@@ -88,16 +77,6 @@ def hardware(command: str) -> Callable[[], Reply] | None:
     return None
 
 
-def is_answer(command: str) -> bool:
-    """Whether this can be about the question he asked. Anything else means the user moved on."""
-    return bool(YES.match(command) or POWER.match(command))
-
-
-def forget() -> None:
-    global _asked
-    _asked = None
-
-
 def _number(level: str) -> int:
     return min(100, int(TENS.get(level, level)))
 
@@ -110,18 +89,11 @@ def _tell(worked: bool, words: str, problem: str) -> Reply:
 
 
 def _ask_first(what: str) -> Reply:
-    global _asked
-    _asked = (what, time.monotonic())
-    return Reply(f"Should I really {'restart' if what == 'restart' else 'shut down'} the PC? Say yes or no.", chat=True)
-
-
-def _forget() -> Reply:
-    forget()
-    return Reply("OK, I'll leave it on.")
+    return ask.first(f"Should I really {'restart' if what == 'restart' else 'shut down'} the PC?", lambda: _power(what), "OK, I'll leave it on.")
 
 
 def _power(what: str) -> Reply:
-    forget()
+    ask.forget()
     return Reply("See you in a moment." if what == "restart" else "Goodbye.") if power(what) else Reply("The PC didn't let me do that.")
 
 
