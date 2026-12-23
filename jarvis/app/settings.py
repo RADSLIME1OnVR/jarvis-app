@@ -48,6 +48,8 @@ PAGES: dict[str, list[Setting]] = {
         Setting("name", "What he calls you", kind="text", usual=""),
         Setting("instructions", "Instructions for him", "Added to the ones that come with the theme. Anything he should know about you, or how he should answer.", "long", ""),
         Setting("asks_back", "Ask me things back", "Now and then in a chat, like a friend would. Never for commands or in games."),
+        Setting("briefing", "Morning briefing", "After your first \"good morning\": the weather, today's reminders and free games. \"Brief me\" always works."),
+        Setting("free_games", "Free Epic games in the briefing"),
         Setting("ending", "Say this after every answer", kind="text", usual=""),
         Setting("casual_ending", "Make the ending casual", "He works it into what he just said, a bit different each time. Off means word for word."),
     ],
@@ -64,6 +66,7 @@ PAGES: dict[str, list[Setting]] = {
         Setting("keep_loaded", "Keep the brain ready for", "Longer means faster answers, but it holds on to memory.", "choice", KEEP_LOADED, (("1m", "1 minute"), ("5m", "5 minutes"), ("10m", "10 minutes"), ("30m", "30 minutes"))),
     ],
     "Routines": [
+        Setting("focus_closes", "Apps to close in focus mode", "For \"focus for 30 minutes\". Put commas between them, for example: discord, steam. Save your work in them first.", "list", ()),
         Setting("plugins", "Use my own plugins", "Small Python programs that add commands. They can do anything on your PC that you can, so only use ones you wrote or trust.", usual=False),
     ],
     "Games": [

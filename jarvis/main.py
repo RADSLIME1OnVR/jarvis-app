@@ -22,7 +22,7 @@ from .gamefiles import handle_game_files, press
 from .hearing import names_here, repair
 from .history import note, note_error, recent
 from .memory import Memory, handle_memory, is_memory_question
-from . import ask, captures, clipboard, clips, diagnostics, documents, endings, followup, library, plugins, routines, screen, sessions, sight, state, tasks, timers, workspaces
+from . import ask, briefing, captures, clipboard, clips, diagnostics, documents, endings, focusing, followup, library, party, plugins, routines, screen, sessions, sight, state, tasks, timers, workspaces
 from .pc import WINDOWS
 from .playlists import handle_playlists
 from .playtime import handle_playtime
@@ -107,9 +107,13 @@ OPEN_CONFIG = re.compile(
 def _respond(text: str, brain, searcher: Callable[..., str | None]) -> Reply:
     from .brain import where_am_i
 
+    if reply := party.handle_party(text, brain):  # first, because an answer in a game can look like anything
+        return reply
     if reply := timers.handle_timers(text):
         return reply
     if reply := routines.handle_routines(text):
+        return reply
+    if reply := briefing.handle_briefing(text, user_name()):
         return reply
     waiting = ask.is_waiting() and ask.is_answer(strip_wake_word(text))
     if not waiting and (reply := plugins.handle_plugins(text, lambda step: _respond(step, brain, searcher))):
@@ -142,6 +146,13 @@ def _respond(text: str, brain, searcher: Callable[..., str | None]) -> Reply:
 
         return Reply(check_up(brain), chat=True)
     apps, aliases = installed(), load_aliases()
+
+    def close(name: str) -> None:
+        if action := control(f"close {name}", apps, aliases):
+            action()
+
+    if reply := focusing.handle_focus(text, apps, aliases, close):
+        return reply
     looking = searcher is search  # and not answering out loud because of a game
 
     def launch(app: App, new: bool = False) -> bool:
@@ -522,6 +533,8 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         state.tell(ready=True, gaming=current is GAMING)
         watch(game_changed, game_closed)
         timers.watch(time_is_up)
+        if focusing.is_on():  # from before a restart
+            focusing.hold_notifications()
         atexit.register(lambda: captures.stop() if captures.recording_here else None)
 
     def simple(text: str) -> bool:
@@ -586,7 +599,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         said_to_him = strip_wake_word(text) or normalize(text)
         if not ask.is_answer(said_to_him) and not tasks.SHOW.match(said_to_him):
             ask.forget()  # a "yes" to something else must never shut down the PC
-        if is_goodbye(text) and not ask.is_waiting():  # a "no" is an answer then
+        if is_goodbye(text) and not ask.is_waiting() and not party.is_on():  # a "no" is an answer then
             print("OK.", flush=True)
             continue
         if theme := screen.requested_theme(text):

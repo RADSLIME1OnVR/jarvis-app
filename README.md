@@ -103,6 +103,23 @@ Timers, alarms and reminders:
 - "How much time is left?", "what alarms do I have?", "cancel the pizza timer", "cancel all alarms"
 - Say his name to stop the ringing. It also rings in gaming mode. They survive a restart, but only ring while Jarvis is on and the PC is awake. If he was off, he tells you as soon as he is back. Don't use him as your only alarm for something important.
 
+Your day:
+
+- "Good morning, Jarvis" or "brief me" gives you the date, the weather, today's reminders and the games Epic gives away this week. "Good morning" does it once a day, before noon.
+- "Jarvis, what games are free on Epic?"
+- The weather needs your city, on the Brain page. `jarvis set briefing false` makes "good morning" a simple hello again, and `jarvis set free_games false` leaves out the games.
+
+Focus mode:
+
+- "Jarvis, focus for 30 minutes" (25 if you don't say how long). He closes the apps you picked on the Routines page, asks KDE Plasma to hold back notifications, and tells you when the time is up. Until then he doesn't open those apps by voice.
+- "How long left in focus mode?" and "stop focusing"
+
+Games to play with him:
+
+- "Jarvis, let's play trivia", or trivia about games, movies, animals or space. Ten questions, and he keeps score.
+- "Let's play would you rather", "guess my number", or "20 questions", where he thinks of something (that one needs the brain, and it can get an answer wrong).
+- You don't have to say his name for each answer. Say "skip" if you don't know, and "stop the game" to end it.
+
 Your documents (needs the brain, and stays on your PC):
 
 - "Jarvis, summarize my history essay", "summarize the latest PDF in my downloads", "read the document homework"

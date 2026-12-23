@@ -203,6 +203,10 @@ def needs_brain(text: str) -> bool:
     )
 
 
+# A sentence that tells him to do something.
+COMMAND = re.compile(r"^\W*(?:please |can you |could you |would you )?(?:open|launch|start|run|play|pull|put|bring|search|type|write|turn|set|go|close|send|tell|show|make|help|explain|look|find|remember|stop)\b", re.IGNORECASE)
+
+
 # What a request may begin with if his name comes last: "open Discord, Jarvis". Anything else is people talking about him.
 REQUEST = re.compile(
     r"^(?:(?:hey|ok|okay|alright|so|and|now|please|yo)\W+)*(?:(?:can|could|will|would) you (?:please )?)?"

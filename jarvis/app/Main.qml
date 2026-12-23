@@ -425,7 +425,7 @@ ApplicationWindow {
                 help: "What you call it, and its link. In Spotify: the three dots, Share, Copy link."
                 first: "gym"; second: "https://open.spotify.com/playlist/..."
             }
-            Text { text: "Plugins"; color: look.accent; font { family: look.title; pixelSize: look.middle } Layout.topMargin: 18 }
+            Text { text: "Focus mode and plugins"; color: look.accent; font { family: look.title; pixelSize: look.middle } Layout.topMargin: 18 }
             Settings { of: "Routines" }
             Push { look: window.look; text: "Open the plugins folder"; onClicked: jarvis.openPlugins() }
         }

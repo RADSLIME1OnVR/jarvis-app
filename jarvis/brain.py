@@ -16,7 +16,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from .apps import CONFIG, App, match_app, nicknames, normalize
-from .commands import is_question
+from .commands import COMMAND, is_question
 from . import games, load, sight, web
 from .commands import Reply, start
 from .focus import active_title
@@ -174,7 +174,6 @@ WANTS_ACTION = re.compile(
 # Something the user tells him deserves a question back. A plain question gets its answer, and only now and then a question too.
 ABOUT_THE_USER = re.compile(r"\b(?:i|i'm|im|i've|i'll|my|we|our)\b", re.IGNORECASE)
 BRUSHED_OFF = re.compile(r"^\W*(?:no|nope|nah|not really|not now|nothing much|i don'?t (?:know|care)|idk|whatever|thanks|thank you|ok|okay|cool)\b(?:\W+\w+){0,2}\W*$", re.IGNORECASE)
-COMMANDS = re.compile(r"^\W*(?:please |can you |could you |would you )?(?:open|launch|start|run|play|pull|put|bring|search|type|write|turn|set|go|close|send|tell|show|make|help|explain|look|find|remember|stop)\b", re.IGNORECASE)
 IN_A_ROW = 2  # questions, before he lets it rest
 ASK_BACK = (
     " Then end with one short, casual question about the user: how it went, how it felt, or what they do next. "
@@ -416,9 +415,19 @@ class Brain:
         if other.learning:
             other.learning.cancel()
 
+    def yes_or_no(self, secret: str, question: str) -> str:
+        """The answer to a question about the secret thing in the game of 20 questions."""
+        messages = [
+            {"role": "system", "content": f"In a guessing game the secret thing is {secret}. Answer the question about it truthfully with exactly one of these: Yes. No. Sometimes. Never say what it is."},
+            {"role": "user", "content": f"Think of {secret}. {question}"},
+        ]
+        found = re.search(r"\b(yes|no|sometimes)\b", self._spoken(self._chat(messages, options={"temperature": 0, "num_predict": 8})), re.IGNORECASE)
+        self.last_used = time.monotonic()
+        return f"{found[1].capitalize()}." if found else "I'm not sure."
+
     def _curious(self, text: str) -> bool:
         """Whether to ask something back. Never about a command, during a game, or on and on."""
-        if not self.asks_back or self.gaming or self.asked >= IN_A_ROW or COMMANDS.search(text) or BRUSHED_OFF.match(text):
+        if not self.asks_back or self.gaming or self.asked >= IN_A_ROW or COMMAND.match(text) or BRUSHED_OFF.match(text):
             return False
         if is_question(text) or text.rstrip().endswith("?"):
             return random.random() < 0.2
@@ -603,7 +612,7 @@ class Brain:
         # The reminder isn't kept in the history, so it doesn't pile up or outlive a switch.
         # Strong personalities would rather talk about opening an app than open it, so requests get only ACT.
         # "I want to finish my homework" is an answer if he just asked something, not a request.
-        answering = self.asked and not COMMANDS.search(text)
+        answering = self.asked and not COMMAND.match(text)
         curious = False
         if WANTS_ACTION.search(text) and not answering:
             reminder = ACT

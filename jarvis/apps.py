@@ -147,6 +147,8 @@ STARTER_CONFIG = GUIDE + """
 [brain]
 # instructions = "Keep answers short. Call me boss."   # anything he should know about you, or how he should answer
 # asks_back = false        # never ask you something back in a chat; he never does it for commands or in games
+# briefing = false         # only say hello after "good morning", without the weather, reminders and free games
+# free_games = false       # leave the free Epic games out of the briefing
 # learn = false            # don't remember things you mention in chats, only what you tell him to
 # city = "London"          # for "what's the weather?"
 # state = "England"        # or the country, if more than one place has that name
@@ -175,6 +177,7 @@ STARTER_CONFIG = GUIDE + """
 # "Terraria: heal me" = ["press H"]   # the game, then what you say in it = the commands to do
 
 [extras]
+# focus_closes = ["discord", "steam"]   # what "Jarvis, focus for 30 minutes" closes
 # library = ["~/Documents/Notes"]   # folders he may search when you ask what your notes say
 # plugins = true           # use the Python files in the plugins folder next to this file; they can do anything you can
 
@@ -261,7 +264,7 @@ def set_setting(name: str, words: str, config: Path = CONFIG) -> str:
         raise RuntimeError(f'There is no setting called "{name}". You can set: {", ".join(homes)}.')
     if re.fullmatch(r"true|false|\d+(?:\.\d+)?", words) and name not in WORDS:
         value = words
-    elif name in ("words", "ignore", "library"):
+    elif name in ("words", "ignore", "library", "focus_closes"):
         value = json.dumps([w.strip() for w in words.split(",") if w.strip()], ensure_ascii=False)
     else:
         value = json.dumps(words, ensure_ascii=False).replace("\x7f", "")
