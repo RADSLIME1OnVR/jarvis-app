@@ -145,6 +145,7 @@ STARTER_CONFIG = GUIDE + """
 
 [brain]
 # instructions = "Keep answers short. Call me boss."   # anything he should know about you, or how he should answer
+# asks_back = false        # never ask you something back in a chat; he never does it for commands or in games
 # learn = false            # don't remember things you mention in chats, only what you tell him to
 # city = "London"          # for "what's the weather?"
 # state = "England"        # or the country, if more than one place has that name

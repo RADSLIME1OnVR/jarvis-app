@@ -373,3 +373,37 @@ def test_a_repeated_date_is_not_read_aloud():
 )
 def test_looks_up_what_small_models_get_wrong(text, game, query):
     assert brain_module.must_look_up(text, game, "- My cat is Luna") == query
+
+
+def test_asks_back_in_a_chat_but_not_on_and_on(ask, monkeypatch):
+    monkeypatch.setattr(brain_module.random, "random", lambda: 0.0)
+    wants_question = lambda: brain_module.ASK_BACK in ask.sent[-1]["messages"][-1]["content"]  # noqa: E731
+    ask("I finally beat that boss", "Nice. How many tries did it take?")
+    assert wants_question()
+    ask("I want to say about forty", "Ouch. What's next?")  # an answer, so not a request to do something
+    assert wants_question()
+    ask("My homework", "Good luck.")
+    assert not wants_question() and brain_module.DONT_ASK in ask.sent[-1]["messages"][-1]["content"]
+
+
+@pytest.mark.parametrize("text", ["open spotify", "Can you write a poem about my dog?", "I want to listen to music", "no", "Nah, thanks."])
+def test_never_asks_back_after_a_command(ask, monkeypatch, text):
+    monkeypatch.setattr(brain_module.random, "random", lambda: 0.0)
+    ask(text, "Fine.")
+    assert brain_module.ASK_BACK not in ask.sent[-1]["messages"][-1]["content"]
+
+
+def test_asks_nothing_back_in_games_or_if_turned_off(monkeypatch):
+    monkeypatch.setattr(brain_module.random, "random", lambda: 0.0)
+    playing, off = Brain("test"), Brain("test", {"asks_back": False})
+    playing.gaming = True
+    for brain in (playing, off):
+        assert not brain._curious("I beat the boss") and brain.greet_back("hello", "Hello.") == "Hello."
+
+
+def test_hello_may_come_with_a_question_he_remembers(monkeypatch):
+    monkeypatch.setattr(brain_module.random, "random", lambda: 0.9)
+    brain = Brain("test")
+    said = brain.greet_back("hello", "Hello, Tony.")
+    assert said.startswith("Hello, Tony. ") and said.endswith("?") and brain.history[-1]["content"] == said
+    assert brain.greet_back("hello", "Hello, Tony.") == "Hello, Tony."  # not twice in a row

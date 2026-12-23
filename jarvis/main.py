@@ -188,6 +188,8 @@ def _respond(text: str, brain, searcher: Callable[..., str | None]) -> Reply:
     reply = handle(text, apps, aliases, launch, type_text, look_in, user_name())
     if not reply.understood and (found := GO_TO.match(strip_wake_word(text))) and site_address(found["name"]):
         return Reply(go_to(found["name"]))
+    if brain and HELLO.match(strip_wake_word(text)):
+        return replace(reply, text=brain.greet_back(strip_wake_word(text), reply.text))
     if reply.understood and brain:
         brain.heard_command(WAKE.sub("", text.strip(), count=1), reply.text)
     if reply.understood or brain is None:
@@ -687,6 +689,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
             else:
                 speak(f"{reply.text} {ending}".strip(), reply.important)
         blip_if_quiet(f"{reply.text} {ending}".strip())
+        ears.asked = reply.text.rstrip().endswith("?")
         ears.keep_listening = reply.chat and current.conversation and settings.get("conversation") is not False
         if microphone:
             microphone.forget()

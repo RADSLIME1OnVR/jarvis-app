@@ -5,6 +5,7 @@ Jarvis checks each one before doing it.
 """
 
 import json
+import random
 import os
 import re
 import threading
@@ -158,8 +159,19 @@ WANTS_ACTION = re.compile(
     r"\bi (?:want|wanna|need|feel like|would like|d like)\b|\bi'd like\b|\blet'?s\b|\b(?:open|launch|start|run|play|pull up|put on|bring up|search|type|write)\b",
     re.IGNORECASE,
 )
+# Something the user tells him deserves a question back. A plain question gets its answer, and only now and then a question too.
+ABOUT_THE_USER = re.compile(r"\b(?:i|i'm|im|i've|i'll|my|we|our)\b", re.IGNORECASE)
+BRUSHED_OFF = re.compile(r"^\W*(?:no|nope|nah|not really|not now|nothing much|i don'?t (?:know|care)|idk|whatever|thanks|thank you|ok|okay|cool)\b(?:\W+\w+){0,2}\W*$", re.IGNORECASE)
+COMMANDS = re.compile(r"^\W*(?:please |can you |could you |would you )?(?:open|launch|start|run|play|pull|put|bring|search|type|write|turn|set|go|close|send|tell|show|make|help|explain|look|find|remember|stop)\b", re.IGNORECASE)
+IN_A_ROW = 2  # questions, before he lets it rest
+ASK_BACK = (
+    " Then end with one short, casual question about the user: how it went, how it felt, or what they do next. "
+    "Use only names they said themselves, and don't ask if you can help."
+)
+DONT_ASK = " Don't ask a question back."
 ACT = "If one of your tools can do this, call it now and write nothing."
 REMINDER = "If this needs a tool, call it and write nothing. Otherwise answer in one or two short sentences that sound {}. Only true things: no made-up facts, not even as a joke."
+OPENERS = ("What are you up to?", "How is your day going?", "What are we doing today?")
 OWN_WINDOW = "Ignore your own settings window if it is on it. "
 # Small models like to fill in what they can't see with a story, so this is only about looking, without the chat or the list of apps.
 EYES = """You are {who}. You look at a picture of the user's screen and tell them what is there. Your reply is read aloud, so use plain sentences without lists or markdown.
@@ -292,6 +304,8 @@ class Brain:
         self.commands: list[str] = []  # what quick commands did since the last answer
         self.memory = Memory()
         self.chat = ChatMemory()
+        self.asks_back = settings.get("asks_back") is not False
+        self.asked = 0  # how many of his last answers in a row ended with a question
         self.learns = settings.get("learn") is not False
         self.told: Callable[[str], None] = print  # how to show the user what he learned
         self.unread: list[str] = []  # what the user said since he last learned something
@@ -368,6 +382,7 @@ class Brain:
             self.history.clear()
             self.commands.clear()
         # Not part of the history: seeing itself answer "Opening Spotify." teaches the brain to say that and open nothing.
+        self.asked = 0
         self.commands = [*self.commands, f'"{text}" ({reply})'][-3:]
         self.chat.keep_going()
         self.last_used = time.monotonic()
@@ -375,8 +390,27 @@ class Brain:
     def continue_from(self, other: "Brain") -> None:
         """Keep the conversation going after the settings changed."""
         self.history, self.commands, self.last_used, self.unread = other.history, other.commands, other.last_used, other.unread
+        self.asked = other.asked
         if other.learning:
             other.learning.cancel()
+
+    def _curious(self, text: str) -> bool:
+        """Whether to ask something back. Never about a command, during a game, or on and on."""
+        if not self.asks_back or self.gaming or self.asked >= IN_A_ROW or COMMANDS.search(text) or BRUSHED_OFF.match(text):
+            return False
+        if is_question(text) or text.rstrip().endswith("?"):
+            return random.random() < 0.2
+        return bool(self.asked or ABOUT_THE_USER.search(text)) and random.random() < 0.8
+
+    def greet_back(self, text: str, hello: str) -> str:
+        """The quick hello, now and then with a question. The brain remembers asking it, so it understands the answer."""
+        if not self.asks_back or self.gaming or self.asked or random.random() < 0.5:
+            return hello
+        hello = f"{hello} {random.choice(OPENERS)}"
+        self.asked = 1
+        self.history = [*self.history, {"role": "user", "content": text}, {"role": "assistant", "content": hello}][-REMEMBER:]
+        self.last_used = time.monotonic()
+        return hello
 
     def _learn_later(self, text: str) -> None:
         """Think about what the user said once they are quiet, so it never delays an answer."""
@@ -541,10 +575,19 @@ class Brain:
         if time.monotonic() - self.last_used > FORGET_AFTER:
             self.history.clear()
             self.commands.clear()
+            self.asked = 0
         question = {"role": "user", "content": time.strftime("[%A, %B %d, %Y, %I:%M %p] ") + text}
         # The reminder isn't kept in the history, so it doesn't pile up or outlive a switch.
         # Strong personalities would rather talk about opening an app than open it, so requests get only ACT.
-        reminder = ACT if WANTS_ACTION.search(text) else REMINDER.format(self.personality.reminder) + self._reminder()
+        # "I want to finish my homework" is an answer if he just asked something, not a request.
+        answering = self.asked and not COMMANDS.search(text)
+        curious = False
+        if WANTS_ACTION.search(text) and not answering:
+            reminder = ACT
+        else:
+            curious = not look and self._curious(text)
+            how = REMINDER.format(self.personality.reminder)
+            reminder = how + (ASK_BACK if curious else DONT_ASK if self.asked or not self.asks_back else "") + self._reminder()
         before = f"(The user's commands just before this, already done: {'; '.join(self.commands)})\n" if self.commands else ""
         if game := games.now():
             before += f"(The user is playing {game} right now.)\n"
@@ -584,6 +627,7 @@ class Brain:
             answer = {"content": self._chat([*messages, asked, *found]).get("content", "")}
         reply = self._act(text, answer, apps, aliases, launch, type_text, search)
         self._keep(before, question, answer, reply)
+        self.asked = self.asked + 1 if reply.chat and reply.text.rstrip().endswith("?") else 0
         self.last_used = time.monotonic()
         self.chat.keep_going()
         self._learn_later(text)

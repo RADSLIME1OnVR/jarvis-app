@@ -179,6 +179,8 @@ Simple commands such as "open Vesktop" still work instantly without it. The mode
 
 After Jarvis answers a question, it keeps listening for six seconds, so you can reply without saying "Jarvis". Say "that's all" or stay quiet to end the conversation.
 
+In a chat he sometimes asks something back: "I finally beat that boss" may get "Nice, how many tries did it take?" You then have ten seconds to answer. He never does it for commands or in games, and stops after two questions in a row. To turn it off: `jarvis set asks_back false`, or the switch on the Personality page.
+
 Jarvis can also look at your screen: "Jarvis, what's on my screen?" To have him look for sure, start with **analyze**: "Jarvis, analyze, which of these should I pick?" or only "Jarvis, analyze". It takes one screenshot when you ask, looks at it on your PC, and deletes it straight away. In a game he knows which one you are playing, and looks up online who is in it, so only the name of the game is sent. He is told to describe what he sees and to say when he isn't sure, but he can still get things wrong, above all in games he knows little about.
 
 To change how it works, add any of these to `~/.config/jarvis/config.toml`. Jarvis uses it from your next command:

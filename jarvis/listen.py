@@ -79,6 +79,7 @@ PC_AFTER = 0.24  # and how long after the microphone heard it, so the whole name
 MIN_SPEECH = 0.4  # shorter than this is only the tail of "Jarvis"
 
 THREADS = max(1, min(4, (os.cpu_count() or 2) // 2))
+AFTER_QUESTION = 10.0  # the same, if he asked something
 FOLLOW_UP = 6.0  # after an answer, how long to wait for a reply that needs no wake word
 STARTED_TALKING = 0.24  # shorter sounds are clicks and coughs
 
@@ -117,7 +118,7 @@ class Microphone:
                 time.sleep(RETRY_AFTER)
                 continue
             # Silence lets a sentence that was cut off by muting come to an end.
-            for _ in range(round((FOLLOW_UP + 1) / FRAME_SECONDS)):
+            for _ in range(round((AFTER_QUESTION + 1) / FRAME_SECONDS)):
                 self.waiting.put(np.zeros(FRAME, dtype=np.int16))
         self.waiting.put(None)
 
@@ -162,6 +163,7 @@ class Microphone:
 
 class Ears:
     check: Callable[[np.ndarray], str] | None = None  # writes down what was said without expecting his name
+    asked = False  # whether his last answer was a question, which takes a moment to think about
 
     def __init__(self) -> None:
         from openwakeword.model import Model
@@ -283,7 +285,7 @@ class Ears:
                     print("That came from a call or video, so I ignored it.", flush=True)
                     return None
                 return text
-            if total >= FOLLOW_UP:
+            if total >= (AFTER_QUESTION if self.asked else FOLLOW_UP):
                 break
         return None
 
