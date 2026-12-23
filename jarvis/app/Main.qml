@@ -135,6 +135,12 @@ ApplicationWindow {
                 help: "Things he does by himself. Write the name of the game as it is in Steam. Add the word closed for when it ends."
                 first: "Terraria"; second: "set the volume to 40, open Discord"
             }
+            Table {
+                visible: only.title === "Games"; Layout.fillWidth: true; Layout.topMargin: 14
+                look: window.look; section: "game_commands"; title: "Your own commands in a game"
+                help: "They only work in that game. Write the game, a colon, and what you say. On the right, what he does, such as press H."
+                first: "Terraria: heal me"; second: "press H"
+            }
             HistoryCard { visible: only.title === "Privacy"; Layout.fillWidth: true }
         }
     }

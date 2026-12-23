@@ -63,8 +63,11 @@ def running_game(commands: Iterable[str], names: dict[str, str], ignore: list[st
     return None
 
 
-def watch(changed: Callable[[str | None], None]) -> None:
-    """Call changed with the game's name when one starts, and with None when the last one closes."""
+def watch(changed: Callable[[str | None], None], closed: Callable[[str, float], None] = lambda game, seconds: None) -> None:
+    """Call changed with the game's name when one starts, and with None when the last one closes.
+
+    Every game that closes also goes to closed, with how many seconds it ran.
+    """
 
     def loop() -> None:
         playing: str | None = None
@@ -80,7 +83,10 @@ def watch(changed: Callable[[str | None], None]) -> None:
                 names = {n: "a Steam game" for n in numbers} | {i: name for name, i in installed_games().items()}
             game = running_game(commands, names, [*ALWAYS_IGNORE, *map(str, settings.get("ignore", []))])
             if game != _now:
+                last, seconds = _now, time.monotonic() - since
                 _now, since = game, time.monotonic()
+                if last:
+                    closed(last, seconds)
             if bool(game) != bool(playing):
                 changed(game)
             playing = game

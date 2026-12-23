@@ -6,7 +6,7 @@ from ..typing import CONTROL, ENTER, KEY_DELAY, KEY_HOLD, KEY_VERSION, SHIFT, WA
 from . import api
 
 # Most of Linux's key numbers are the same as the ones a PC keyboard sends. These are the others.
-SCANS = {102: 0x47, 107: 0x4F, 104: 0x49, 109: 0x51, 110: 0x52, 111: 0x53, 99: 0x37, 125: 0x5B}
+SCANS = {102: 0x47, 107: 0x4F, 104: 0x49, 109: 0x51, 110: 0x52, 111: 0x53, 103: 0x48, 108: 0x50, 105: 0x4B, 106: 0x4D, 99: 0x37, 125: 0x5B}
 SCANS_PLAIN = {183 + n: 0x64 + n for n in range(11)} | {194: 0x76}  # F13 to F24
 SPECIAL = {ENTER: api.VK["enter"], CONTROL: api.VK["ctrl"], SHIFT: api.VK["shift"]}
 PAUSE = 119

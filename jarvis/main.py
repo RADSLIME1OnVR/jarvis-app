@@ -18,10 +18,11 @@ from .controls import control
 from .discord import is_where_question, where
 from .documents import handle_documents
 from .games import watch
+from .gamefiles import handle_game_files, press
 from .hearing import names_here, repair
 from .history import note, note_error, recent
 from .memory import Memory, handle_memory, is_memory_question
-from . import ask, captures, clipboard, diagnostics, documents, followup, routines, screen, sight, state, workspaces
+from . import ask, captures, clipboard, clips, diagnostics, documents, followup, routines, screen, sessions, sight, state, workspaces
 from .pc import WINDOWS
 from .playlists import handle_playlists
 from .playtime import handle_playtime
@@ -111,6 +112,10 @@ def _respond(text: str, brain, searcher: Callable[..., str | None]) -> Reply:
     if OPEN_CONFIG.fullmatch(strip_wake_word(text).strip()):
         edit_config()
         return Reply("Opening my config file. Save it, and I use the changes from your next command.")
+    if reply := sessions.handle_sessions(text) or clips.handle_clips(text) or handle_game_files(text):
+        return reply
+    if pressing := press(strip_wake_word(text)):
+        return pressing()
     if reply := handle_playtime(strip_wake_word(text)):
         return reply
     if is_where_question(strip_wake_word(text)):
@@ -464,6 +469,10 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         if steps:
             say(do_all(steps).text)
 
+    def game_closed(game: str, seconds: float) -> None:
+        if summary := sessions.closed(game, seconds):
+            say(summary)
+
     def _switch_for_game(game: str | None) -> None:
         nonlocal automatic
         if game and current is NORMAL:
@@ -478,7 +487,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         take_requests(toggle_mute, switch)
         state.begin()
         state.tell(ready=True, gaming=current is GAMING)
-        watch(game_changed)
+        watch(game_changed, game_closed)
         atexit.register(lambda: captures.stop() if captures.recording_here else None)
 
     def simple(text: str) -> bool:
@@ -486,7 +495,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         command = strip_wake_word(text)
         return bool(
             is_where_question(command) or is_brain_check(text) or is_memory_question(text) or is_clip(text) or is_goodbye(text) or is_shut_down(text)
-            or clipboard.is_short(command) or workspaces.is_about(command) or diagnostics.is_about(command) or followup.is_result(command) or followup.is_full_screen(command)
+            or clipboard.is_short(command) or workspaces.is_about(command) or clips.is_about(command) or press(command) or diagnostics.is_about(command) or followup.is_result(command) or followup.is_full_screen(command)
             or requested_mode(text) or screen.requested(text) is not None or screen.requested_theme(text) or requested_voice(command) or wanted_personality(text)
         )  # fmt: skip
 

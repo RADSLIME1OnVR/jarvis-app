@@ -15,7 +15,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from .apps import CONFIG, App, match_app, nicknames, normalize
-from . import sight, web
+from . import load, sight, web
 from .commands import Reply, start
 from .history import note_error
 from .memory import ChatMemory, Memory, worth_learning_from
@@ -226,6 +226,8 @@ class Brain:
         self.card_in_games = settings.get("graphics_card_in_games") is True
         if not self.uses_card:
             self.options["num_gpu"] = 0
+        self.gentle = settings.get("gentle") is not False
+        self.held_back = load.Load()  # what kept the PC busy when the brain was loaded
         self.can_see = settings.get("sight") is not False
         self.online = settings.get("internet") is not False
         self.user = str(settings.get("user", ""))
@@ -364,12 +366,27 @@ class Brain:
             "stream": False,
             "think": False,  # thinking first makes a spoken answer too slow
             "keep_alive": keep or self.keep_loaded,
-            "options": self.options | (options or {}),
+            "options": self._options() | (options or {}),
         }
         extra = ({"tools": tools} if tools else {}) | ({"format": format} if format else {})
         answer = call("/api/chat", body | extra)
         self.times = [t + answer.get(part, 0) / 1e9 for t, part in zip(self.times, TIMED)]
         return answer.get("message", {})
+
+    def _options(self) -> dict:
+        """The usual ones, or less if something else keeps the PC busy. A loaded brain stays as it is, because other options load it again."""
+        if not self.gentle or self.gaming:
+            return self.options
+        try:
+            loaded = any(m.get("model", m.get("name")) in (self.model, f"{self.model}:latest") for m in call("/api/ps", timeout=2).get("models", []))
+        except NoBrain:
+            return self.options
+        if not loaded:
+            self.held_back = load.now()
+        less = {"num_gpu": 0} if self.held_back.card else {}
+        if self.held_back.processor:
+            less["num_thread"] = max(2, self.options["num_thread"] // 2)
+        return self.options | less
 
     def why_slow(self) -> str:
         """Where the time went since the last time somebody asked. Empty if it was quick."""
@@ -379,6 +396,8 @@ class Brain:
         from .usage import WHERE, brain_on_card
 
         spent = f"That was slow. The brain took {loading:.0f} seconds to load, {reading:.0f} to read and {writing:.0f} to write."
+        if self.held_back.card and not self.gaming:
+            return f"{spent} Your graphics card was busy with something else, so I stayed off it."
         if self.options.get("num_gpu") == 0:
             return f"{spent} It is on your processor, because my settings keep it off your graphics card{' in games' if self.gaming and self.uses_card else ''}."
         if (where := brain_on_card()) is None:

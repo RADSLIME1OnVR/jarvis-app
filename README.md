@@ -360,6 +360,16 @@ Say "Jarvis, stop" to interrupt him while he is talking.
 - "How long have I played Terraria?", "what's my most played game?", "what have I played lately?" The times come from Steam's own files, so they only cover Steam games that are installed.
 - "How long have I been playing?" tells you about the game that is running.
 
+## In a game
+
+- "Jarvis, open the folder of Geometry Dash", or "open the game folder" while you play it. For Steam games, first letters work too: "open my GD folder".
+- "Open my Geometry Dash settings" opens the game's settings in Steam. The settings inside the game are out of his reach.
+- "Open my Terraria saves" looks for the save folder. Games can put it anywhere, so he doesn't always find it.
+- "Press H", "press control and F5", "press space twice" presses keys in the window you are using.
+- Your own commands for one game: "Jarvis, in Terraria, when I say heal me, press H". They only work in that game. They are also on the Games page. Some online games don't allow programs that press keys, so check their rules.
+- When a game closes, he says how long you played and how many clips, recordings and screenshots you made. "How was my last session?" and "what did I play today?" work later too. The Games page can turn this off.
+- "Show my last clip", "show my Terraria clips from yesterday", then "play the second one". "How many clips did I make this week?" He looks in your Videos folder and in a folder called Medal. If your clips are somewhere else, set the clip folder on the Games page.
+
 ## Clips
 
 Say "Jarvis, clip that" and he presses your clip key, so a clipping program such as Medal saves the last moments. He presses F8, which is Medal's usual key. If yours is different:
@@ -369,6 +379,8 @@ jarvis set clip_key Alt+F10
 ```
 
 ## Is Jarvis slowing my PC down?
+
+When something else keeps your PC busy, such as a render or a game he doesn't know, his brain holds back: it stays off a busy graphics card and uses fewer processor threads. His answer then takes longer. He only looks when the brain is about to load, so checking costs nothing in between. To turn this off: `jarvis set gentle false`
 
 Run `jarvis usage` in another terminal while he is running. It measures for ten seconds and lists what Jarvis, his brain, the graphics card and the busiest programs are using. If it says the brain runs on the processor, click **Fix it** on the Brain page of the app, or run `sudo pacman -S --needed ollama-cuda && sudo systemctl restart ollama`.
 

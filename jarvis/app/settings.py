@@ -49,6 +49,7 @@ PAGES: dict[str, list[Setting]] = {
         Setting("ending", "Say this after every answer", kind="text", usual=""),
     ],
     "Brain": [
+        Setting("gentle", "Hold back when the PC is busy", "If something else already uses most of it, he thinks more slowly instead of getting in the way."),
         Setting("graphics_card", "Use the graphics card", "Lets the brain use it. Without it, answers take longer."),
         Setting("graphics_card_in_games", "Use the graphics card in games too", "Quicker answers in gaming mode, but your game may stutter while he thinks.", usual=False),
         Setting("learn", "Learn from chats", "He picks up what you mention, right after you say it. It stays on this PC."),
@@ -62,6 +63,8 @@ PAGES: dict[str, list[Setting]] = {
         Setting("automatic", "Turn on gaming mode when a game starts", "Knows Minecraft and games from Steam, Heroic (Epic, GOG, Amazon) and Lutris."),
         Setting("mode", "Start in", kind="choice", usual="normal", choices=tuple((m, f"{m.capitalize()} mode") for m in MODES)),
         Setting("ignore", "Games that don't count", "Put commas between them. Bongo Cat never counts.", "list", ()),
+        Setting("summary", "Say how it went when a game closes", "How long you played, and how many clips, recordings and screenshots you made."),
+        Setting("clip_folder", "Clip folder", "Only needed if \"show my last clip\" finds nothing. For example ~/Videos/Medal.", "text", ""),
         Setting("clip_key", "Clip key", "The key that \"clip that\" presses. Use the same one as in Medal.", "text", "F8"),
     ],
     "Privacy": [

@@ -14,7 +14,7 @@ OPENINGS = (
     "open", "close", "play", "pause", "pause the music", "skip this song", "clip that", "gaming mode", "normal mode", "change into Tenna", "change into Jarvis", "change into Ultron",
     "deafen me on Discord", "undeafen me", "mute me", "unmute me", "set the volume to", "minimize", "maximize", "take a screenshot", "type", "search", "search for",
     "analyze this", "turn on your screen", "turn off your screen", "remember that", "go to", "what", "how", "when I say", "save this playlist as", "switch to", "switch to my headset",
-    "switch to my speakers", "lock the PC", "shut down the PC", "turn the brightness", "turn on Bluetooth", "open the first result", "open the second result", "open the third result", "put it in full screen", "summarize this", "summarize the document", "run diagnostics", "save my workspace as", "restore my workspace", "what's on my clipboard", "paste that", "copy that",
+    "switch to my speakers", "lock the PC", "shut down the PC", "turn the brightness", "turn on Bluetooth", "open the first result", "open the second result", "open the third result", "put it in full screen", "summarize this", "summarize the document", "run diagnostics", "show my last clip", "how was my last session", "open the game folder", "save my workspace as", "restore my workspace", "what's on my clipboard", "paste that", "copy that",
 )  # fmt: skip
 # Whole commands that mean the same however they are misheard. Only those that are easy to undo.
 FIXED = (
@@ -91,6 +91,7 @@ def names_here(apps: list[App]) -> list[str]:
     names = [*(a.name for a in apps), "Tenna", "Ultron", "Discord"]
     for section in ("aliases", "playlists", "routines"):
         names += map(str, config.get(section, {}))
+    names += [str(say).partition(":")[2] for say in config.get("game_commands", {})]
     # Long names are never said in full, and short ones look like any other word.
     return [n for n in (re.sub(r"[^\w' -]", "", n).strip() for n in names) if 4 <= len(n) <= 32]
 

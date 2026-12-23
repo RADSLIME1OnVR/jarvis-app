@@ -141,7 +141,7 @@ KEYS = {
     **{letter: 30 + i for i, letter in enumerate("asdfghjkl")},
     **{letter: 44 + i for i, letter in enumerate("zxcvbnm")},
     **{digit: 2 + i for i, digit in enumerate("1234567890")},
-    "home": 102, "end": 107, "pageup": 104, "pagedown": 109, "insert": 110, "delete": 111, "pause": 119, "print": 99,
+    "home": 102, "end": 107, "pageup": 104, "pagedown": 109, "insert": 110, "escape": 1, "up": 103, "down": 108, "left": 105, "right": 106, "delete": 111, "pause": 119, "print": 99,
     "scrolllock": 70, "backspace": 14, "tab": 15, "space": 57, "-": 12, "=": 13, "[": 26, "]": 27, "\\": 43, "`": 41,
 }  # fmt: skip
 MODIFIERS = {"ctrl": 29, "control": 29, "shift": 42, "alt": 56, "super": 125, "meta": 125, "win": 125}

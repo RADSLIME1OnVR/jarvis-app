@@ -53,6 +53,11 @@ def normalize(text: str) -> str:
     return " ".join(re.sub(r"[^\w\s]", " ", text.lower()).split())
 
 
+def initials(name: str) -> str:
+    """ "gd" for Geometry Dash."""
+    return "".join(word[0] for word in normalize(name).split())
+
+
 def app_dirs() -> list[Path]:
     data_home = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
     data_dirs = (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")
@@ -145,12 +150,15 @@ STARTER_CONFIG = GUIDE + """
 # internet = false         # never go online
 # sight = false            # never look at the screen
 # keep_loaded = "10m"      # how long the brain stays loaded; "10m" answers faster but uses more
+# gentle = false           # don't hold back when something else keeps the PC busy
 # graphics_card = false    # leave the graphics card alone; answers take longer
 # graphics_card_in_games = true   # use it in gaming mode too: quicker answers, but games may stutter while he thinks
 
 [games]
 # clip_key = "F8"          # the key "Jarvis, clip that" presses; use the same one as in Medal
 # ignore = ["Wallpaper Engine"]   # these don't turn gaming mode on; Bongo Cat never does
+# clip_folder = "~/Videos/Medal"   # where your clips are, if "show my last clip" finds nothing
+# summary = false          # don't say how long you played when a game closes
 # automatic = false        # only switch modes when you say so
 
 [screen]
@@ -159,6 +167,9 @@ STARTER_CONFIG = GUIDE + """
 # blips = false            # no talking sounds while the text appears (Tenna theme)
 # place = "bottom"         # or "top", "bottom left", "bottom right", "top left", "top right"
 # animated_in_games = true # keep it in gaming mode too, which uses a little of the graphics card
+
+[game_commands]
+# "Terraria: heal me" = ["press H"]   # the game, then what you say in it = the commands to do
 
 [aliases]
 # "music" = "spotify"      # what you say = the app to open
@@ -173,7 +184,7 @@ STARTER_CONFIG = GUIDE + """
 # "Terraria" = ["set the volume to 40"]          # done when this game starts
 # "Terraria closed" = ["set the volume to 70"]   # and when it closes
 """
-FREE_SECTIONS = ("aliases", "playlists", "routines", "when_playing")  # the user picks the names in these
+FREE_SECTIONS = ("game_commands", "aliases", "playlists", "routines", "when_playing")  # the user picks the names in these
 
 
 def edit_config(config: Path = CONFIG) -> str:
@@ -232,7 +243,7 @@ def still_commented(text: str) -> list[str]:
     return changed
 
 
-WORDS = ("name", "city", "state", "personality", "tenna_personality", "ultron_personality", "instructions", "ending", "clip_key")  # never a number or true
+WORDS = ("name", "city", "state", "personality", "tenna_personality", "ultron_personality", "instructions", "ending", "clip_key", "clip_folder")  # never a number or true
 
 
 def set_setting(name: str, words: str, config: Path = CONFIG) -> str:
@@ -274,7 +285,7 @@ def tidy(settings: dict) -> tuple[dict, list[str]]:
     unknown = [k for k in tidied if k not in ("voice", "brain", "games", "screen", *FREE_SECTIONS)]
     places = [(None, {k: v for k, v in settings.items() if not isinstance(v, dict)}), *((k, dict(v)) for k, v in tidied.items())]
     for place, entries in places:
-        if place in ("playlists", "routines", "when_playing"):
+        if place in ("playlists", "routines", "when_playing", "game_commands"):
             continue
         for name, value in entries.items():
             home = homes.get(name)

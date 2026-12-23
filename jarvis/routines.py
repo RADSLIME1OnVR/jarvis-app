@@ -11,7 +11,8 @@ import tomllib
 from collections.abc import Callable
 from pathlib import Path
 
-from .apps import CONFIG, STARTER_CONFIG, load_config, normalize, with_new_settings
+from . import games
+from .apps import CONFIG, STARTER_CONFIG, initials, load_config, normalize, with_new_settings
 from .commands import WAKE, Reply, strip_wake_word
 from .history import note_error
 
@@ -61,6 +62,10 @@ def routines() -> dict[str, list[str]]:
 def find_routine(text: str) -> tuple[str, list[str]] | None:
     """The routine this sentence asks for."""
     command = strip_wake_word(text)
+    if (game := games.now()) and (own := own_commands(game)):
+        near = difflib.get_close_matches(command, own, n=1, cutoff=0.85)
+        if near:
+            return near[0], own[near[0]]
     names = {normalize(name): (name, steps) for name, steps in routines().items()}
     shorter = found["name"] if (found := RUN.match(command)) else command
     for said in (command, shorter):
@@ -70,6 +75,17 @@ def find_routine(text: str) -> tuple[str, list[str]] | None:
     # Longer names may be heard slightly wrong. Short ones look too much like other commands.
     close = difflib.get_close_matches(command, [n for n in names if len(n) >= 12], n=1, cutoff=0.88)
     return names[close[0]] if close else None
+
+
+def own_commands(game: str) -> dict[str, list[str]]:
+    """What the user can say in this game, and the steps."""
+    wanted, own = normalize(game), {}
+    for name, steps in load_config().get("game_commands", {}).items():
+        which, _, say = str(name).partition(":")
+        which = normalize(which)
+        if say and (which == wanted or which in ("", "any game", "every game", "all games") or (len(which) <= 5 and which == initials(game))):
+            own[normalize(say)] = [steps] if isinstance(steps, str) else [str(s) for s in steps]
+    return own
 
 
 def for_game(game: str, started: bool) -> list[str]:
@@ -109,7 +125,7 @@ def split(words: str) -> list[str]:
 
 def is_making(text: str) -> bool:
     """These sentences are long, so wait for the rest."""
-    return bool(re.match(r"(?:when(?:ever)? i\b|(?:make|create|add|set up)(?: me)? an? (?:new )?routine)", WAKE.sub("", text.strip(), count=1), re.IGNORECASE))
+    return bool(re.match(r"(?:(?:in .+? |while playing .+? )?when(?:ever)? i\b|(?:make|create|add|set up)(?: me)? an? (?:new )?routine)", WAKE.sub("", text.strip(), count=1), re.IGNORECASE))
 
 
 def handle_routines(text: str) -> Reply | None:
@@ -119,6 +135,10 @@ def handle_routines(text: str) -> Reply | None:
         known = routines()
         listed = " ".join(f"{name.capitalize()}: {_listed(steps)}." for name, steps in known.items())
         return Reply(listed or "You have no routines yet. Say: when I say lock in, open Spotify and turn on gaming mode.", chat=True)
+    from .gamefiles import make  # which needs this file
+
+    if made := make(spoken):
+        return made
     if found := DELETE.match(command):
         name = found["a"] or found["b"]
         if known := next((n for n in routines() if normalize(n) == name), None):
