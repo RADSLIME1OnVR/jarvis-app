@@ -176,6 +176,11 @@ STARTER_CONFIG = GUIDE + """
 [game_commands]
 # "Terraria: heal me" = ["press H"]   # the game, then what you say in it = the commands to do
 
+[experimental]
+# lists = false            # no "add milk to my shopping list"
+# math = false             # leave sums and units to the brain
+# picks = false            # no coins, dice and "what should I play?"
+
 [extras]
 # focus_closes = ["discord", "steam"]   # what "Jarvis, focus for 30 minutes" closes
 # library = ["~/Documents/Notes"]   # folders he may search when you ask what your notes say
@@ -292,7 +297,7 @@ def tidy(settings: dict) -> tuple[dict, list[str]]:
     """Put settings that are in the wrong section where they belong. Also returns the ones nobody knows."""
     homes = {name: section for section, lines in starter_lines().items() for name in lines}
     tidied = {k: dict(v) for k, v in settings.items() if isinstance(v, dict)}
-    unknown = [k for k in tidied if k not in ("voice", "brain", "games", "screen", "extras", *FREE_SECTIONS)]
+    unknown = [k for k in tidied if k not in ("voice", "brain", "games", "screen", "extras", "experimental", *FREE_SECTIONS)]
     places = [(None, {k: v for k, v in settings.items() if not isinstance(v, dict)}), *((k, dict(v)) for k, v in tidied.items())]
     for place, entries in places:
         if place in ("playlists", "routines", "when_playing", "game_commands"):

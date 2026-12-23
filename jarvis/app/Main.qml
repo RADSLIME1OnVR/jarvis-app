@@ -19,7 +19,7 @@ ApplicationWindow {
     readonly property var doing: jarvis.status
     readonly property var themes: [["tenna", "Tenna", "TV host, talking sounds, showman"], ["jarvis", "Jarvis", "Iron Man reactor, spoken words, butler"], ["ultron", "Ultron", "Red-eyed robot, deep voice, sarcastic"]]
     readonly property string he: themes.find(t => t[0] === look.theme)[1]
-    readonly property var names: ["Home", "Themes", "Look", "Voice", "Personality", "Brain", "Memory", "Games", "Routines", "Privacy", "Updates"]
+    readonly property var names: ["Home", "Themes", "Look", "Voice", "Personality", "Brain", "Memory", "Games", "Routines", "Experimental", "Privacy", "Updates"]
     function settingsOf(title) { const found = jarvis.pages.find(p => p.title === title); return found ? found.rows : [] }
 
     Rectangle {
@@ -116,6 +116,7 @@ ApplicationWindow {
                 "Voice": look.tenna ? "In the Tenna theme he makes talking sounds and you read his answers. When you can't see him, he uses words." : "",
                 "Brain": "For questions and chats. It runs on this PC, with Ollama.",
                 "Games": "In gaming mode he uses less of the PC and stays quiet unless you ask him something.",
+                "Experimental": "New things to try. They may still change, and some may not work well yet.",
                 "Privacy": "Nothing he hears leaves this PC. Only searches and the weather use the internet."
             })[title] || ""
             ThemePicker { visible: only.title === "Themes"; Layout.fillWidth: true; Layout.bottomMargin: 6 }

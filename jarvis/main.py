@@ -22,7 +22,7 @@ from .gamefiles import handle_game_files, press
 from .hearing import names_here, repair
 from .history import note, note_error, recent
 from .memory import Memory, handle_memory, is_memory_question
-from . import ask, briefing, captures, clipboard, clips, diagnostics, documents, endings, focusing, followup, library, party, plugins, routines, screen, sessions, sight, state, tasks, timers, workspaces
+from . import ask, briefing, captures, clipboard, clips, diagnostics, documents, endings, experimental, focusing, followup, library, party, plugins, routines, screen, sessions, sight, state, tasks, timers, workspaces
 from .pc import WINDOWS
 from .playlists import handle_playlists
 from .playtime import handle_playtime
@@ -112,6 +112,8 @@ def _respond(text: str, brain, searcher: Callable[..., str | None]) -> Reply:
     if reply := timers.handle_timers(text):
         return reply
     if reply := routines.handle_routines(text):
+        return reply
+    if reply := experimental.handle_experimental(text):
         return reply
     if reply := briefing.handle_briefing(text, user_name()):
         return reply

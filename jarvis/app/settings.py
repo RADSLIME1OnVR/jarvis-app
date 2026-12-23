@@ -77,6 +77,11 @@ PAGES: dict[str, list[Setting]] = {
         Setting("clip_folder", "Clip folder", "Only needed if \"show my last clip\" finds nothing. For example ~/Videos/Medal.", "text", ""),
         Setting("clip_key", "Clip key", "The key that \"clip that\" presses. Use the same one as in Medal.", "text", "F8"),
     ],
+    "Experimental": [
+        Setting("lists", "Lists", "\"Add milk to my shopping list\", \"what's on my to-do list?\""),
+        Setting("math", "Math and units", "\"What's 15 percent of 80?\", \"5 miles in kilometers\". Worked out exactly, without the brain."),
+        Setting("picks", "Let him pick", "\"Flip a coin\", \"roll two dice\", \"pick pizza or tacos\", \"what should I play?\""),
+    ],
     "Privacy": [
         Setting("history", "Write down what he heard and answered", "It stays on this PC, and helps to find problems."),
     ],

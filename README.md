@@ -120,6 +120,12 @@ Games to play with him:
 - "Let's play would you rather", "guess my number", or "20 questions", where he thinks of something (that one needs the brain, and it can get an answer wrong).
 - You don't have to say his name for each answer. Say "skip" if you don't know, and "stop the game" to end it.
 
+Experimental (new, may still change; each has a switch on the Experimental page):
+
+- Lists: "Jarvis, add milk and eggs to my shopping list", "what's on my to-do list?", "cross off milk from my shopping list", "clear my shopping list"
+- Math and units: "what's 15 percent of 80?", "12 times 7", "how many ounces in 2 pounds?", "70 fahrenheit in celsius"
+- Let him pick: "flip a coin", "roll two dice", "pick pizza or tacos", "what should I play?" (one of your installed Steam games, rather one you left alone for a while)
+
 Your documents (needs the brain, and stays on your PC):
 
 - "Jarvis, summarize my history essay", "summarize the latest PDF in my downloads", "read the document homework"
