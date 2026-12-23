@@ -105,6 +105,8 @@ OPEN_CONFIG = re.compile(
 
 
 def _respond(text: str, brain, searcher: Callable[..., str | None]) -> Reply:
+    from .brain import where_am_i
+
     if reply := timers.handle_timers(text):
         return reply
     if reply := routines.handle_routines(text):
@@ -188,6 +190,8 @@ def _respond(text: str, brain, searcher: Callable[..., str | None]) -> Reply:
     reply = handle(text, apps, aliases, launch, type_text, look_in, user_name())
     if not reply.understood and (found := GO_TO.match(strip_wake_word(text))) and site_address(found["name"]):
         return Reply(go_to(found["name"]))
+    if brain and (here := where_am_i(strip_wake_word(text), getattr(brain, "city", ""))):
+        return Reply(here, chat=True)
     if brain and HELLO.match(strip_wake_word(text)):
         return replace(reply, text=brain.greet_back(strip_wake_word(text), reply.text))
     if reply.understood and brain:

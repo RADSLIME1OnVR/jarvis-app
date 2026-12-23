@@ -145,6 +145,18 @@ LORE = re.compile(
     r"|\b(?:what|which) (?:game|film|movie|show|series|episode|dlc|anime)\b|\b(?:lore|dlc|final boss|release date)\b",
     re.IGNORECASE,
 )
+# The weather where the user is. With another place in the question, the model picks it out.
+WEATHER = re.compile(
+    r"\bweather\b|\bforecast\b|\b(?:is it|will it|going to|gonna) (?:be )?(?:rain|snow|cold|hot|warm|sunny|windy)\w*|\b(?:cold|hot|warm|raining|snowing) (?:outside|out|today|tomorrow|tonight)\b"
+    r"|\bneed (?:a|an|my) (?:jacket|coat|umbrella)\b|\btemperature (?:is it )?(?:outside|today|tomorrow|tonight)\b",
+    re.IGNORECASE,
+)
+ELSEWHERE = re.compile(r"\b(?:in|at|for|near|on) (?!(?:the (?:morning|afternoon|evening|weekend)|an? (?:hour|minute|bit)|my (?:area|city|town|location)|today|tomorrow|tonight|now|this|here|me|\d)\b)", re.IGNORECASE)
+NEARBY = re.compile(r"\b(?:near(?:by| me| here| my (?:location|house|place))|around (?:here|me)|close to me|in my (?:area|city|town))\b", re.IGNORECASE)
+WHERE_AM_I = re.compile(
+    r"(?:do you know |can you (?:see|tell(?: me)?) |tell me )?(?:where am i|where i am|where do i live|where i live|(?:what|whats|what is|what s)? ?(?:my|is my) (?:current )?(?:location|city|state)|(?:what|which) (?:city|town|state) am i in)"
+    r"(?: right now| now)?"
+)
 IN_GAME = re.compile(r"\b(?:how (?:do|can) (?:i|you)|where (?:do|can|is|are)|who should i|which .+ should i|what should i|beat|boss|chapter|level|ending|weapon|character)\b", re.IGNORECASE)
 PERSONAL = re.compile(r"\b(?:my|me|you|your|we|us|our|he|she|they|him|her|it|that|this|calling|talking|online)\b", re.IGNORECASE)
 ASKED_TO_TYPE = re.compile(
@@ -237,6 +249,15 @@ def call(path: str, body: dict | None = None, timeout: float = 90, method: str |
         raise NoBrain(f"Ollama said: {error.read().decode(errors='replace')[:200]}") from error
     except (OSError, ValueError) as error:
         raise NoBrain(f"Ollama isn't answering ({error}).") from error
+
+
+def where_am_i(text: str, city: str) -> str | None:
+    """The answer to "where am I?", which is only ever what the user filled in."""
+    if not WHERE_AM_I.fullmatch(normalize(text)):
+        return None
+    if city:
+        return f"You're in {city}, going by the city in my settings."
+    return "I don't know, because no city is filled in. Add yours under Your city on the Brain page of my app."
 
 
 def must_look_up(text: str, game: str = "", known: str = "") -> str:
@@ -370,7 +391,8 @@ class Brain:
             who=self.personality.who,
             apps="\n".join(f"{a.name}: {a.about[:60]}" if a.about else a.name for a in apps[:150]),
             nicknames="; ".join(f"{k} = {v}" for k, v in nicknames(apps, aliases).items()) or "none",
-            user=f"You are talking to {self.user}." if self.user else "",
+            user=(f"You are talking to {self.user}." if self.user else "")
+            + (f" They live in {self.city}. Use that when they ask where they are or about something near them, and never mention it otherwise." if self.city else ""),
             personality=self._character(),
             internet=ONLINE if self.online else OFFLINE,
         )
@@ -514,7 +536,8 @@ class Brain:
                 if not city or city.split(",")[0].strip().lower() not in said:
                     city = self.city
                 return web.weather(city) if city else "No city is known. Ask the user which city."
-            return web.search(str(arguments.get("query", "")))
+            query = str(arguments.get("query", ""))
+            return web.search(NEARBY.sub(f"in {self.city}", query, count=1) if self.city else query)
         except web.Offline as error:
             return f"That didn't work: {error}. Tell the user you couldn't look it up."
 
@@ -595,6 +618,10 @@ class Brain:
         messages = [self._rules(apps, aliases), *OPENER, *self.history, now]
         if look or (self.can_see and LOOK.search(text)):
             answer = {"tool_calls": [{"function": {"name": "look_at_screen"}}]}
+        elif self.online and self.city and is_question(text) and WEATHER.search(text) and not ELSEWHERE.search(text):
+            answer = {"tool_calls": [{"function": {"name": "get_weather", "arguments": {}}}]}
+        elif self.online and self.city and is_question(text) and NEARBY.search(text):
+            answer = {"tool_calls": [{"function": {"name": "search_web", "arguments": {"query": text.strip(" ?.!")}}}]}
         elif self.online and (wanted := must_look_up(text, game or "", self.memory.for_brain() + self.chat.for_brain())):
             answer = {"tool_calls": [{"function": {"name": "search_web", "arguments": {"query": wanted}}}]}
         else:

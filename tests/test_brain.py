@@ -407,3 +407,26 @@ def test_hello_may_come_with_a_question_he_remembers(monkeypatch):
     said = brain.greet_back("hello", "Hello, Tony.")
     assert said.startswith("Hello, Tony. ") and said.endswith("?") and brain.history[-1]["content"] == said
     assert brain.greet_back("hello", "Hello, Tony.") == "Hello, Tony."  # not twice in a row
+
+
+@pytest.mark.parametrize("text", ["What's my location?", "Where am I?", "what city am I in", "Do you know where I live?", "can you see my location", "what is my location right now"])
+def test_knows_where_the_user_is(text):
+    assert brain_module.where_am_i(text, "Springfield, Ohio") == "You're in Springfield, Ohio, going by the city in my settings."
+    assert "Your city" in brain_module.where_am_i(text, "")
+
+
+@pytest.mark.parametrize("text", ["where am I in Discord?", "where is Paris?", "open maps"])
+def test_other_places_are_not_the_users_city(text):
+    assert brain_module.where_am_i(text, "Springfield") is None
+
+
+def test_uses_the_city_without_asking_the_model(monkeypatch):
+    brain, asked = Brain("test", {"city": "Seattle"}), []
+    monkeypatch.setattr(brain_module, "call", lambda path, body=None, timeout=90: {"message": {"content": "Fine."}})
+    monkeypatch.setattr(brain_module.web, "weather", lambda city: asked.append(city) or "Snow.")
+    monkeypatch.setattr(brain_module.web, "search", lambda query: asked.append(query) or "Pizza.")
+    nothing = lambda *a: None  # noqa: E731
+    for text in ("What's the weather?", "is it going to rain tomorrow?", "do I need a jacket?", "What's a good pizza place near me?", "What's the weather in Paris?", "What's the weather like in Minecraft?"):
+        brain.ask(text, APPS, DEFAULT_ALIASES, nothing, nothing, nothing)
+    assert asked == ["Seattle"] * 3 + ["What's a good pizza place in Seattle"]
+    assert "live in Seattle" in brain._rules(APPS, {})["content"] and "live in" not in Brain("test")._rules(APPS, {})["content"]

@@ -175,7 +175,7 @@ This sets up a free AI model that runs on your PC through [Ollama](https://ollam
 
 **A smarter brain:** with 11 GB of graphics memory or more, click "Make him smarter..." on the Brain page, or run `jarvis brain`. That gets Qwen3.5 9B, a free 6.6 GB download. It takes about 8 GB of graphics memory while you talk to him. In games he goes back to the small one, so your game keeps the card, unless you turned on "Use the graphics card in games too".
 
-Simple commands such as "open Vesktop" still work instantly without it. The model uses about 4 GB of graphics memory while you talk to it and frees it after one quiet minute. It looks up news, facts and the weather online, and it can still get things wrong. Only the search words or the city are sent, to a search engine or [Open-Meteo](https://open-meteo.com). Text from web pages can never make Jarvis open or type anything. It only presses Enter if you say "enter", "send" or "submit".
+Simple commands such as "open Vesktop" still work instantly without it. The model uses about 4 GB of graphics memory while you talk to it and frees it after one quiet minute. It looks up news, facts and the weather online, and it can still get things wrong. Only the search words or the city are sent, to a search engine or [Open-Meteo](https://open-meteo.com). He knows where you are only from the city you fill in on the Brain page, and uses it for the weather, "where am I?" and questions such as "a good pizza place near me". Text from web pages can never make Jarvis open or type anything. It only presses Enter if you say "enter", "send" or "submit".
 
 After Jarvis answers a question, it keeps listening for six seconds, so you can reply without saying "Jarvis". Say "that's all" or stay quiet to end the conversation.
 
