@@ -157,6 +157,8 @@ Jarvis can also type into the window you are using (KDE Plasma 6.8 or newer):
 
 It only presses Enter when you ask. Check which window is active first, because pressing Enter in a terminal runs the command.
 
+You can also say his name last: "Open Discord, Jarvis" or "What time is it, Jarvis?" Stop talking after his name. It only works for things that begin like a request or a question, so "I told him about Jarvis" does nothing. For this he keeps the last 12 seconds of sound in memory, on your PC only, and never saves them. To turn it off: `jarvis set name_last false`, or the switch on the Voice page.
+
 For a reminder of what it can do, ask "Hey Jarvis, what can you do?"
 
 The first start downloads about 800 MB of speech models. After that it works offline.

@@ -1,6 +1,7 @@
 import numpy as np
 import pytest
 
+from jarvis.commands import request_before
 from jarvis.listen import NAMES, Ears
 
 
@@ -91,3 +92,43 @@ def test_ultron_has_his_own_name():
     assert made._as_jarvis("Ultron, open Steam.", True) == "Jarvis, open Steam." and made.called == "Ultron"
     assert made._as_jarvis("Hey Altron, pause the music.", True) == "Hey Jarvis, pause the music."
     assert not made._named("Tenna, open Steam") and not ears(theme="tenna")._named("Ultron, open Steam")
+
+
+@pytest.mark.parametrize(
+    "before, after, request_",
+    [
+        ("Open Discord, ", ".", "Open Discord"),
+        ("What time is it, ", "?", "What time is it"),
+        ("We won. Can you clip that ", ", please.", "Can you clip that"),
+        ("Open Discord. Hey ", ".", "Open Discord."),
+        ("Turn the volume on, ", ".", "Turn the volume on"),
+        ("Thank you, ", ".", "Thank you"),
+        ("I told him about ", ".", ""),
+        ("What do you know about ", "?", ""),
+        ("My brother talked to ", ".", ""),
+        ("Open Discord, ", ", what time is it?", ""),
+        ("", ".", ""),
+        ("Did you see the video of ", "?", ""),
+    ],
+)
+def test_a_request_before_his_name(before, after, request_):
+    assert request_before(before, after) == request_
+
+
+@pytest.mark.parametrize("pause, last, done", [(2, True, ["Jarvis, open Discord"]), (15, True, []), (2, False, [])])
+def test_his_name_may_come_last(monkeypatch, pause, last, done):
+    """A frame of 1000 is the request, one of 2000 his name."""
+    from jarvis import listen
+
+    made, _, _ = hearing(monkeypatch, "", "")
+    made.name_last = last
+    made.wake = type("Wake", (), {"predict": lambda self, f: {"hey_jarvis_v0.1": 0.9 * (f[0] == 2000), "tenna": 0.0}, "reset": lambda self: None})()
+    frame = lambda loud, n: [np.full(listen.FRAME, loud, np.int16)] * n  # noqa: E731
+
+    def transcribe(audio):
+        words = ("open Discord, " if (audio == 1000).sum() > 15 * listen.FRAME else "") + ("Jarvis." if (audio == 2000).any() else "")
+        return words or "."
+
+    frames = iter(frame(0, 10) + frame(1000, 20) + frame(0, pause) + frame(2000, 6) + frame(0, 70))
+    heard = [t for t in made.commands(frames, lambda: None, transcribe, lambda text: False) if "open" in t]
+    assert heard == done

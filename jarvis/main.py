@@ -370,6 +370,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         """Turn the animated screen on or off, as the settings and the mode say. Returns a problem, if there is one."""
         wanted = load_config().get("screen", {})
         ears.theme = screen.theme_on(wanted)
+        ears.name_last = load_config().get("voice", {}).get("name_last") is not False
         if wanted.get("animated") is True and (current.talkative or wanted.get("animated_in_games") is True):
             return panel.start(str(wanted.get("place", "bottom")), screen.theme_in(wanted))
         panel.stop()

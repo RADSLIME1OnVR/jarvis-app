@@ -15,6 +15,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .commands import request_before
 from .hearing import Hints, fix_verb, like_jarvis
 from .pc import CACHE, WINDOWS
 
@@ -76,6 +77,8 @@ START_TIMEOUT = 4.0  # how long to wait for a command after the wake word
 MAX_COMMAND = 30.0  # long enough to dictate a message
 PC_CONTEXT = 2.5  # seconds of the PC's own sound to look for his name in
 PC_AFTER = 0.24  # and how long after the microphone heard it, so the whole name is in there
+BEFORE_NAME = 12.0  # seconds of sound to keep in memory, for "open Discord, Jarvis"
+SAME_BREATH = 0.8  # a longer pause than this, and what came before belongs to something else
 MIN_SPEECH = 0.4  # shorter than this is only the tail of "Jarvis"
 
 THREADS = max(1, min(4, (os.cpu_count() or 2) // 2))
@@ -163,6 +166,7 @@ class Microphone:
 
 class Ears:
     check: Callable[[np.ndarray], str] | None = None  # writes down what was said without expecting his name
+    name_last = True  # whether the request may come before his name
     asked = False  # whether his last answer was a question, which takes a moment to think about
 
     def __init__(self) -> None:
@@ -218,6 +222,29 @@ class Ears:
         self.called = name.called
         return fix_verb(text[: name.anywhere.search(text).start()] + "Jarvis" + text[found.end() :])
 
+    def _said_first(self, sound: list[np.ndarray], transcribe: Callable[[np.ndarray], str]) -> str:
+        """Turn "open Discord, Jarvis" around, or "" if nobody said that."""
+        self.vad.reset_states()
+        start = pause = 0
+        talked = False
+        for i, frame in enumerate(sound):
+            if self.vad.predict(frame, frame_size=640) >= SPEECH_THRESHOLD:
+                if pause * FRAME_SECONDS >= SAME_BREATH or not talked:
+                    start = i  # a new beginning
+                pause, talked = 0, True
+            else:
+                pause += 1
+        text = transcribe(np.concatenate(sound[max(0, start - 4) :]))
+        name = NAMES.get(self.theme)
+        found = [*NAME.finditer(text), *(name.anywhere.finditer(text) if name else ())]
+        if not found:
+            return ""
+        last = max(found, key=lambda f: f.start())
+        if not (request := request_before(text[: last.start()], text[last.end() :])):
+            return ""
+        self.called = "" if NAME.fullmatch(last[0]) or not name else name.called
+        return fix_verb(f"Jarvis, {request}")
+
     def commands(
         self,
         frames: Iterator[np.ndarray],
@@ -227,12 +254,16 @@ class Ears:
     ) -> Iterator[str]:
         """Yield the words of each command that follows the wake word."""
         recent: deque[np.ndarray] = deque(maxlen=round(PRE_ROLL / FRAME_SECONDS))
+        self.before: deque[np.ndarray] = deque(maxlen=round(BEFORE_NAME / FRAME_SECONDS))
         skipped: deque[np.ndarray] = deque(maxlen=round(WAKE_CONTEXT / FRAME_SECONDS))
         quiet = 0.0
         levels: deque[float] = deque(maxlen=round(10 / FRAME_SECONDS))
         reply_later = False  # Jarvis is still talking, and the user may answer when he is done
         for frame in frames:
             recent.append(frame)
+            self.before.append(frame)
+            if self.saying():
+                self.before.clear()  # his own words are no request
             if reply_later and not self.saying():
                 reply_later = False
                 text = self._reply(frames, on_wake, transcribe, is_complete)
@@ -252,6 +283,7 @@ class Ears:
                 text = self._command(frames, list(recent), score, on_wake, transcribe, is_complete)
                 if text is None:  # keep listening as if nothing happened; "Jarvis" may be starting just now
                     recent.extend(self.heard)
+                    self.before.extend(self.heard[-self.new_frames :] if self.new_frames else [])
                     continue
                 reply_later = False
             while text is not None:
@@ -260,6 +292,7 @@ class Ears:
                 reply_later = self.keep_listening and bool(self.saying())
                 text = self._reply(frames, on_wake, transcribe, is_complete) if self.keep_listening and not reply_later else None
             recent.clear()
+            self.before.clear()
             self.wake.reset()
 
     def _reply(
@@ -300,8 +333,10 @@ class Ears:
         speech: float = 0.0,
     ) -> str | None:
         """The words of the command, or None if nobody said "Jarvis" after all."""
-        self.vad.reset_states()
         woken = not speech  # and not simply replying
+        earlier = list(self.before) if woken and self.name_last else []
+        already = len(heard)
+        self.vad.reset_states()
         silence = total = 0.0
         sure = False
         from_pc: list[np.ndarray] | None = None
@@ -324,10 +359,10 @@ class Ears:
                 if score < SURE_THRESHOLD:
                     first = (self.check or transcribe)(np.concatenate(heard))
                     if not self._named(first) and not (score >= SOUNDS_LIKE_THRESHOLD and (SOUNDS_LIKE.match(first) or like_jarvis(first, 0.6))):
-                        self.heard = heard
+                        self.heard, self.new_frames = heard, len(heard) - already
                         return None
                 if from_pc and self._said_by_pc(from_pc, transcribe):
-                    self.heard = heard
+                    self.heard, self.new_frames = heard, len(heard) - already
                     return None
                 sure = True
                 on_wake()
@@ -337,6 +372,10 @@ class Ears:
                 if is_complete(text):
                     return text
             said_more = bool(text and re.search(r"\w", re.split(NAME, text)[-1]))
+            if earlier and text is not None and not said_more and silence >= SAME_BREATH:
+                if first := self._said_first(earlier + heard[already:], transcribe):
+                    return first
+                earlier = []
             patience = END_SILENCE if speech >= MIN_SPEECH or said_more else START_TIMEOUT
             if silence >= patience or total >= MAX_COMMAND:
                 break

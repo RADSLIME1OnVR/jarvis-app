@@ -139,6 +139,7 @@ STARTER_CONFIG = GUIDE + """
 # robotic = 0.5            # from 0 (natural voice) to 1 (very robotic)
 # ending = "At your service."   # said after every answer, also after typing, but never for Spotify
 # casual_ending = false     # say the ending exactly as it is, instead of working it into what he just said
+# name_last = false        # only listen for what comes after his name, not for "open Discord, Jarvis"
 # conversation = false     # always wait for "Jarvis", even right after an answer
 # history = false          # don't write down what he heard and answered
 # words = ["Zorchard"]     # unusual names Jarvis should recognize

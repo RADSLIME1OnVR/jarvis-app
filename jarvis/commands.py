@@ -203,6 +203,33 @@ def needs_brain(text: str) -> bool:
     )
 
 
+# What a request may begin with if his name comes last: "open Discord, Jarvis". Anything else is people talking about him.
+REQUEST = re.compile(
+    r"^(?:(?:hey|ok|okay|alright|so|and|now|please|yo)\W+)*(?:(?:can|could|will|would) you (?:please )?)?"
+    r"(?:open|launch|start|run|play|pull up|put|bring|search|google|look|find|type|write|press|turn|set|go|close|quit|send|tell|say|show|make|"
+    r"help|explain|remember|forget|remind|stop|mute|unmute|deafen|undeafen|clip|take|record|pause|resume|skip|next|previous|save|change|switch|cancel|"
+    r"add|wake me|lock|shut|restart|analy[sz]e|read|summari[sz]e|give|copy|paste|minimi[sz]e|maximi[sz]e|connect|disconnect|organi[sz]e|check|be|"
+    r"volume|louder|quieter|let'?s|i (?:want|need|wanna)|i'?d like|"
+    r"hello|hi|good (?:morning|afternoon|evening|night)|thanks|thank you|never ?mind|"
+    r"how|what|what'?s|why|who|who'?s|when|where|which|is|are|should|do|does|did)\b",
+    re.IGNORECASE,
+)
+# "What do you know about Jarvis" is a question about him, not to him. A comma says otherwise: "turn the lights on, Jarvis".
+ABOUT_HIM = re.compile(r"\b(?:about|to|with|of|for|like|the|my|your|his|a|an|is|was|named|called|and|or|use|uses|using|install|installed|than|by|from|say|said|says|ask|asked|tell|told|make|made|open|i|he|you)\s*$", re.IGNORECASE)
+AFTER_NAME = re.compile(r"^\W*(?:please|thanks|thank you)?\W*$", re.IGNORECASE)
+
+
+def request_before(before: str, after: str) -> str:
+    """The request in "open Discord, Jarvis", from the words around his name. Empty if that wasn't one."""
+    if not AFTER_NAME.match(after):
+        return ""
+    before = re.sub(r"\b(?:hey|ok|okay|yo)\W*$", "", before.strip(), flags=re.IGNORECASE)
+    sentence = re.split(r"(?<=[.!?])\s+", before.strip())[-1].strip()
+    if not REQUEST.match(sentence) or ABOUT_HIM.search(sentence):
+        return ""
+    return sentence.rstrip(" ,;")
+
+
 def is_complete(text: str, apps: list[App], aliases: dict[str, list[str]], exact: bool = False) -> bool:
     """True when a command clearly needs no more words, so Jarvis can act without waiting.
 
