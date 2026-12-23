@@ -79,6 +79,15 @@ Games and websites:
 - "Jarvis, open Firefox and go to YouTube", or "go to speedrun dot com"
 - "Jarvis, search for creeper farm designs" searches the web in your browser
 
+Headset, brightness and power:
+
+- "Jarvis, switch to my headset", "switch to my speakers", or "switch the sound to" and a word from the device's name
+- "Jarvis, switch my microphone to the Yeti", "what sound devices do I have?"
+- "Jarvis, turn on Bluetooth", "connect my headphones" (on Windows this only opens the Bluetooth settings)
+- "Jarvis, set the brightness to 60", "make the screen darker" (a monitor needs DDC/CI turned on in its own menu)
+- "Jarvis, lock my PC", "put my PC to sleep"
+- "Jarvis, shut down my PC" or "restart my PC". He asks first, and only a "yes" within 30 seconds does it.
+
 Folders:
 
 - "Jarvis, open my downloads" or "open the clips folder"

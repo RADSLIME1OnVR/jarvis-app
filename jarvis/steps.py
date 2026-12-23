@@ -15,7 +15,7 @@ from .search import BROWSERS, site_address
 from .typing import CannotType
 
 VERB = r"(?:open(?: up)?|launch|start|go (?:to|on|in|into)|switch to|search|look up|play|type|write|say|(?:press|hit) enter|send(?: it)?|create|make)\b"
-CHAT = r"(?:group ?chat|group|chat|server|channel|dms?)"
+CHAT = r"(?:group ?chats?|group|chat|server|channel|dms?)"
 SPLIT = re.compile(
     rf"[\s,.]*\b(?:and then|then|and)\s+(?={VERB})|[,.]\s*(?={VERB})|\s+(?=go to (?:the |my )?{CHAT}\b)", re.IGNORECASE
 )

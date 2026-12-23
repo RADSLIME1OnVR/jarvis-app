@@ -13,6 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .hearing import Hints, fix_verb, like_jarvis
 from .pc import CACHE, WINDOWS
 
 RATE = 16_000
@@ -136,6 +137,8 @@ class Microphone:
 
 
 class Ears:
+    check: Callable[[np.ndarray], str] | None = None  # writes down what was said without expecting his name
+
     def __init__(self) -> None:
         from openwakeword.model import Model
         from openwakeword.utils import download_models
@@ -179,7 +182,9 @@ class Ears:
         self.called_tenna = False
         if woken and not NAME.search(text):
             text = SOUNDS_LIKE.sub(r"\1Jarvis", text)
-        text = NAME.sub("Jarvis", text, count=1)  # the rest of the program doesn't know every spelling
+            if not NAME.search(text) and not (self.tenna and TENNA_FIRST.match(text)):
+                text = like_jarvis(text, 0.5) or text  # he was called for sure by now
+        text = fix_verb(NAME.sub("Jarvis", text, count=1))  # the rest of the program doesn't know every spelling
         found = (TENNA if woken else TENNA_FIRST).search(text) if self.tenna else None
         if not found or ((jarvis := NAME.search(text)) and jarvis.start() < found.start()):
             return text
@@ -290,8 +295,8 @@ class Ears:
                 from_pc = self.pc_sound(PC_CONTEXT) if woken else []
             if not sure and total >= 0.4 and (score >= SURE_THRESHOLD or total >= CONFIRM_AFTER):
                 if score < SURE_THRESHOLD:
-                    first = transcribe(np.concatenate(heard))
-                    if not self._named(first) and not (score >= SOUNDS_LIKE_THRESHOLD and SOUNDS_LIKE.match(first)):
+                    first = (self.check or transcribe)(np.concatenate(heard))
+                    if not self._named(first) and not (score >= SOUNDS_LIKE_THRESHOLD and (SOUNDS_LIKE.match(first) or like_jarvis(first, 0.6))):
                         self.heard = heard
                         return None
                 if from_pc and self._said_by_pc(from_pc, transcribe):
@@ -330,11 +335,30 @@ class Transcriber:
             providers=["CPUExecutionProvider"],
         )
         self.words = words
+        self.hints = None
+        try:
+            self.hints = Hints(self.model.asr)
+        except AttributeError as error:  # a later version of the library may look different inside
+            print(f"I listen without hints about the names on this PC: {error}", flush=True)
         self.text(np.zeros(RATE, dtype=np.int16))  # the first run is slow, so get it over with
 
     def text(self, audio: np.ndarray) -> str:
         heard = self.model.recognize(audio.astype(np.float32) / 32768, sample_rate=RATE)
         return fix_words(heard, self.words)
+
+    def without_hints(self, audio: np.ndarray) -> str:
+        """For checking whether somebody said his name. With hints he would hear it too easily."""
+        if not self.hints:
+            return self.text(audio)
+        self.hints.on = False
+        try:
+            return self.text(audio)
+        finally:
+            self.hints.on = True
+
+    def expect(self, names: list[str]) -> None:
+        if self.hints:
+            self.hints.use([*names, *self.words])
 
 
 def same_words(text: str, other: str) -> bool:
@@ -342,11 +366,6 @@ def same_words(text: str, other: str) -> bool:
     words, others = (re.findall(r"[\w']+", t.lower()) for t in (text, other))
     same = sum(block.size for block in difflib.SequenceMatcher(None, words, others, autojunk=False).get_matching_blocks())
     return bool(words) and same / len(words) >= 0.6
-
-
-def fix_verb(text: str) -> str:
-    """ "Jarvis opened Discord" was a command."""
-    return re.sub(r"^((?:hey,? )?jarvis,? )(open|play|type|launch|search|start|create)(?:e?d)\b", r"\1\2", text, flags=re.IGNORECASE)
 
 
 def fix_words(text: str, words: list[str]) -> str:

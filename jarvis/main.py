@@ -11,12 +11,14 @@ from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
-from .apps import CONFIG, App, edit_config, find_apps, load_aliases, load_config, open_app, read_config, set_setting, still_commented
-from .commands import GO_TO, WAKE, Reply, greeting, handle, is_brain_check, is_clip, is_complete, is_goodbye, is_question, is_shut_down, needs_brain, strip_wake_word, text_to_type, to_analyze
+from .apps import CONFIG, App, normalize, edit_config, find_apps, load_aliases, load_config, open_app, read_config, set_setting, still_commented
+from .commands import GO_TO, HELLO, OPEN, WAKE, Reply, greeting, handle, is_brain_check, is_clip, is_complete, is_goodbye, is_question, is_shut_down, needs_brain, play_request, search_request, strip_wake_word, text_to_type, to_analyze
 from .folders import handle_folder
 from .controls import control
 from .discord import is_where_question, where
 from .games import watch
+from .hardware import forget as forget_question, is_answer
+from .hearing import names_here, repair
 from .history import note, note_error, recent
 from .memory import Memory, handle_memory, is_memory_question
 from . import captures, routines, screen, sight, state
@@ -312,6 +314,8 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
 
     speak = Speaker(*sound, readable)
     transcriber = Transcriber(settings["words"])
+    threading.Thread(target=lambda: transcriber.expect(names_here(installed())), daemon=True).start()  # Windows takes a while to list its apps
+    ears.check = transcriber.without_hints
     print(f'Ready. Say "Hey Jarvis, open {EXAMPLE}". Press Ctrl+C to stop.', flush=True)
     print(f"Personality: {personality.name}. Settings: {CONFIG}", flush=True)
     saved = config_saved()
@@ -467,6 +471,22 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         watch(game_changed)
         atexit.register(lambda: captures.stop() if captures.recording_here else None)
 
+    def simple(text: str) -> bool:
+        """Whether this is one of the commands with their own words."""
+        command = strip_wake_word(text)
+        return bool(
+            is_where_question(command) or is_brain_check(text) or is_memory_question(text) or is_clip(text) or is_goodbye(text) or is_shut_down(text)
+            or requested_mode(text) or screen.requested(text) is not None or screen.requested_theme(text) or requested_voice(command) or wanted_personality(text)
+        )  # fmt: skip
+
+    def makes_sense(text: str) -> bool:
+        apps, aliases = installed(), load_aliases()
+        command = strip_wake_word(text)
+        return bool(
+            routines.find_routine(text) or routines.is_making(text) or control(command, apps, aliases) or split_steps(text) or simple(text)
+            or play_request(command, apps, aliases) or search_request(command) or OPEN.search(command) or HELLO.match(command)
+        )  # fmt: skip
+
     def is_done(text: str) -> bool:
         apps, aliases = installed(), load_aliases()
         if routines.is_making(text):
@@ -480,7 +500,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
             return True
         if steps:
             return False
-        if is_where_question(strip_wake_word(text)) or is_brain_check(text) or is_memory_question(text) or is_clip(text) or is_goodbye(text) or is_shut_down(text) or requested_mode(text) or screen.requested(text) is not None or screen.requested_theme(text) or requested_voice(strip_wake_word(text)) or wanted_personality(text) or is_complete(text, apps, aliases):
+        if simple(text) or is_complete(text, apps, aliases) or repair(text, makes_sense) != text:
             return True
         if brain and needs_brain(text) and current is NORMAL:  # while gaming, only load it for a real question
             brain.wake_up(apps, aliases)  # get ready while waiting to hear if there is more
@@ -502,11 +522,14 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
             continue
         if recording:
             speak.wait()  # a recording doesn't pause while he talks
+        text = repair(text, makes_sense)
         said = re.sub(r"\bjarvis\b", "Tenna", text, count=1, flags=re.IGNORECASE) if ears.called_tenna else text
         print(f"Heard: {said}", flush=True)
         refresh()
         state.tell(mode="thinking", heard=said, reply="")
         panel.heard(said)
+        if not is_answer(strip_wake_word(text) or normalize(text)):
+            forget_question()  # a "yes" to something else must never shut down the PC
         if is_goodbye(text):
             print("OK.", flush=True)
             continue
@@ -591,6 +614,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
                 speak(farewell, True)
                 speak.wait()
             return
+        transcriber.expect(names_here(installed()))  # a new app or playlist
         started = time.monotonic()
         try:
             if routine:
@@ -665,6 +689,7 @@ def main(mode: str = "") -> None:
 
             routine = routines.find_routine(text)
             answer = (routines.run(routine[1], do_step) if routine else respond(text, brain)).text
+            answer = answer.replace("Say yes or no.", "If so, type: yes, shut down the PC." if "shut down" in answer else "If so, type: yes, restart the PC.")
             say(f"{answer} {ending_for(text, answer, load_config().get('voice', {}).get('ending'))}".strip())
         elif args.command == "apps":
             print("\n".join(sorted((a.name for a in find_apps()), key=str.lower)))

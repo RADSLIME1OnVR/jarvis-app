@@ -11,6 +11,7 @@ from .apps import App
 from .commands import Reply, find_named, normalize
 from .captures import capture
 from .discord import button
+from .hardware import hardware
 from .focus import NO_KDE, ask_kwin, switch_to, window_names
 from .pc import WINDOWS
 
@@ -51,6 +52,8 @@ def control(command: str, apps: list[App], aliases: dict[str, list[str]]) -> Cal
         return captured
     if pressed := button(command):
         return pressed
+    if changed := hardware(command):
+        return changed
     if found := SET.match(command):
         return lambda: set_volume(_number(found["level"]))
     if found := CHANGE.match(command):

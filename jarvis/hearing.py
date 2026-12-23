@@ -1,0 +1,140 @@
+"""Help the speech model with words it can't know: his name, the commands, and the names on this PC."""
+
+import difflib
+import re
+from collections.abc import Callable, Iterable
+
+from .apps import App, load_config
+from .commands import QUESTION, WAKE, strip_wake_word, text_to_type
+
+# How much likelier a word becomes, on the model's own scale. Measured with noisy recordings: more than this and it hears
+# commands in ordinary sentences.
+START, REST, COMMAND = 1.0, 3.0, 3.0
+OPENINGS = (
+    "open", "close", "play", "pause", "pause the music", "skip this song", "clip that", "gaming mode", "normal mode", "change into Tenna", "change into Jarvis",
+    "deafen me on Discord", "undeafen me", "mute me", "unmute me", "set the volume to", "minimize", "maximize", "take a screenshot", "type", "search", "search for",
+    "analyze this", "turn on your screen", "turn off your screen", "remember that", "go to", "what", "how", "when I say", "save this playlist as", "switch to", "switch to my headset",
+    "switch to my speakers", "lock the PC", "shut down the PC", "turn the brightness", "turn on Bluetooth",
+)  # fmt: skip
+# Whole commands that mean the same however they are misheard. Only those that are easy to undo.
+FIXED = (
+    "clip that", "gaming mode", "normal mode", "change into tenna", "change into jarvis", "deafen me", "undeafen me", "deafen me on discord", "undeafen me on discord",
+    "mute me", "unmute me", "mute me on discord", "unmute me on discord", "pause the music", "skip this song", "next song", "take a screenshot", "turn on your screen",
+    "turn off your screen", "what channel am i in",
+)  # fmt: skip
+CLOSE_ENOUGH = 0.78
+
+
+class Hints:
+    """Makes the words in a list likelier while the speech model writes. It still has to hear something like them."""
+
+    def __init__(self, model) -> None:
+        self.words: dict[int, str] = {i: s.lower() for i, s in model._vocab.items() if not s.startswith("<")}
+        self.pieces: dict[str, list[int]] = {}
+        for number, piece in self.words.items():
+            self.pieces.setdefault(piece, []).append(number)
+        self.anywhere: dict[str, set[str]] = {}
+        self.openings = self._table(f"{hey}Jarvis{comma} {words}" for hey in ("", "Hey ") for comma in (",", "") for words in OPENINGS)
+        self.on = True  # off while checking whether somebody said his name at all
+        self.known: dict[tuple[int, ...], dict[int, float]] = {}
+        self.names: frozenset[str] = frozenset()
+        write = model._decode
+
+        def write_with_hints(before, state, sound):
+            scores, *rest = write(before, state, sound)
+            if self.on and (likelier := self._likelier(tuple(before))):
+                scores = scores.copy()
+                for number, bonus in likelier.items():
+                    scores[number] += bonus
+            return scores, *rest
+
+        model._decode = write_with_hints
+
+    @staticmethod
+    def _table(phrases: Iterable[str]) -> dict[str, set[str]]:
+        """What can follow each beginning of the phrases."""
+        table: dict[str, set[str]] = {}
+        for phrase in phrases:
+            phrase = f" {phrase.lower()}"
+            for i in range(len(phrase)):
+                table.setdefault(phrase[:i], set()).add(phrase[i:])
+        return table
+
+    def use(self, names: Iterable[str]) -> None:
+        names = frozenset(names)
+        if names != self.names:
+            self.names, self.anywhere, self.known = names, self._table(names), {}
+
+    def _likelier(self, before: tuple[int, ...]) -> dict[int, float]:
+        if before in self.known:
+            return self.known[before]
+        if len(self.known) > 5000:
+            self.known.clear()
+        text, found = "".join(self.words.get(i, "") for i in before), {}
+
+        def add(rests: Iterable[str], bonus: float) -> None:
+            for rest in rests:
+                for end in range(1, len(rest) + 1):
+                    for number in self.pieces.get(rest[:end], ()):
+                        found[number] = max(found.get(number, 0.0), bonus)
+
+        for start in [i for i, letter in enumerate(text) if letter == " "] + [len(text)]:
+            add(self.anywhere.get(text[start:], ()), REST if start < len(text) else START)
+        add(self.openings.get(text, ()), COMMAND)
+        self.known[before] = found
+        return found
+
+
+def names_here(apps: list[App]) -> list[str]:
+    """Names of apps and games, and what the user called things."""
+    config = load_config()
+    names = [*(a.name for a in apps), "Tenna", "Discord"]
+    for section in ("aliases", "playlists", "routines"):
+        names += map(str, config.get(section, {}))
+    # Long names are never said in full, and short ones look like any other word.
+    return [n for n in (re.sub(r"[^\w' -]", "", n).strip() for n in names) if 4 <= len(n) <= 32]
+
+
+BASE = {
+    "typing": "type", "typed": "type", "closing": "close", "closed": "close", "paused": "pause", "pausing": "pause", "skipped": "skip", "played": "play",
+    "opened": "open", "opens": "open", "opening": "open", "searched": "search", "launched": "launch", "started": "start", "created": "create",
+    "minimized": "minimize", "minimised": "minimize", "maximized": "maximize", "maximised": "maximize", "analyzed": "analyze", "analysed": "analyze",
+    "muted": "mute", "unmuted": "unmute", "deafened": "deafen", "changed": "change", "changing": "change", "switched": "switch", "clipped": "clip",
+    "turned": "turn", "resumed": "resume", "remembered": "remember", "stopped": "stop", "showed": "show", "moved": "move", "saved": "save",
+}  # fmt: skip
+VERB = re.compile(rf"^((?:hey,? )?jarvis,? )({'|'.join(BASE)})\b", re.IGNORECASE)
+
+
+def fix_verb(text: str) -> str:
+    """ "Jarvis opened Discord" was a command."""
+
+    def base(found: re.Match) -> str:
+        verb = BASE[found[2].lower()]
+        return found[1] + (verb.capitalize() if found[2][0].isupper() else verb)
+
+    return VERB.sub(base, text)
+
+
+FIRST = re.compile(r"^(?P<hey>\W*(?:(?:hey|hi|h|a|okay|ok|yo|so|um|uh)\b\W+)*)(?P<name>(?:j|g|dj|ch|y)[a-z]{3,7})\b(?!'|\W+(?:is|was|has|had|and|said|says|will|did|does|told|got|came|went)\b)", re.IGNORECASE)  # fmt: skip
+
+
+def like_jarvis(text: str, alike: float) -> str | None:
+    """The text with his name in it, if it starts with something like "Jorvis" or "Jorgis"."""
+    found = FIRST.match(text)
+    if found and difflib.SequenceMatcher(None, found["name"].lower(), "jarvis").ratio() >= alike:
+        return f"{found['hey']}Jarvis{text[found.end():]}"
+    return None
+
+
+def repair(text: str, understood: Callable[[str], bool]) -> str:
+    """The command that this must have been, such as "deafen me" for "deaf and mead". Anything that makes sense stays."""
+    command = strip_wake_word(text)
+    if not command or len(command) > 40 or QUESTION.match(command) or text_to_type(text) or understood(text):
+        return text
+    said = command.replace(" ", "")
+    alike = {fixed: difflib.SequenceMatcher(None, said, fixed.replace(" ", ""), autojunk=False).ratio() for fixed in FIXED}
+    best = max(alike, key=alike.get)
+    if alike[best] < CLOSE_ENOUGH:
+        return text
+    name = WAKE.match(text)
+    return f"{name[0] if name else 'Jarvis, '}{best}"
