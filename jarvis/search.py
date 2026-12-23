@@ -5,7 +5,7 @@ import subprocess
 import time
 import urllib.parse
 
-from . import spotify
+from . import playlists, spotify
 from .apps import App, launch, match_app, normalize, open_app
 from .focus import Watcher, active_title, switch_to
 from .pc import WINDOWS
@@ -149,8 +149,24 @@ def _search_app(app: App, query: str) -> str:
     return f"Searching {app.name} for {query}."
 
 
+def _play_all(app: App, wanted: playlists.Wanted) -> str | None:
+    link = wanted.link or spotify.find(wanted.name, wanted.kind)
+    if link is None:
+        return None  # Spotify's own search is the next best thing
+    if link.startswith("spotify:track:"):
+        open_app(app)
+        return f"Playing {wanted.name}." if spotify.play(link, WINDOW_TIMEOUT) else None
+    open_app(app)
+    started = spotify.play_all(link, WINDOW_TIMEOUT)
+    if started is False:
+        return "Spotify didn't answer, so I couldn't play that."
+    return f"Playing {wanted.name}." if started else f"I opened {wanted.name} in Spotify, but it didn't start by itself. Press play there."
+
+
 def _play_song(app: App, song: str) -> str | None:
-    track = spotify.find_track(song)
+    if wanted := playlists.wanted(song):
+        return wanted.problem or _play_all(app, wanted)
+    track = spotify.find(song)
     if track is None:
         return None
     open_app(app)

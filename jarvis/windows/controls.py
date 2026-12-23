@@ -72,6 +72,25 @@ def media(method: str, words: str) -> Reply:
     return Reply(problem) if problem else Reply(words, important=False)
 
 
+async def _spotify_song() -> str:
+    from winrt.windows.media.control import GlobalSystemMediaTransportControlsSessionManager as Manager
+
+    for session in (await Manager.request_async()).get_sessions():
+        if "spotify" in session.source_app_user_model_id.lower() and int(session.get_playback_info().playback_status) == PLAYING:
+            song = await session.try_get_media_properties_async()
+            return f"{song.artist} - {song.title}"
+    return ""
+
+
+def now_playing() -> str:
+    """The song that Spotify is playing, or nothing."""
+    try:
+        return ask_windows(_spotify_song())
+    except Exception as error:
+        print(f"I can't see what Spotify is playing: {error}", flush=True)
+        return ""
+
+
 def play_track(track: str, seconds: float) -> bool:
     """Spotify opens the song itself from its link."""
     try:

@@ -380,6 +380,11 @@ ApplicationWindow {
                 help: "What you say, and the app he should open."
                 first: "music"; second: "spotify"
             }
+            Table {
+                look: window.look; section: "playlists"; title: "Spotify playlists"; Layout.fillWidth: true; Layout.topMargin: 18
+                help: "What you call it, and its link. In Spotify: the three dots, Share, Copy link."
+                first: "gym"; second: "https://open.spotify.com/playlist/..."
+            }
         }
     }
 

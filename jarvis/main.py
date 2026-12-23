@@ -21,6 +21,7 @@ from .history import note, note_error, recent
 from .memory import Memory, handle_memory, is_memory_question
 from . import captures, routines, screen, sight, state
 from .pc import WINDOWS
+from .playlists import handle_playlists
 from .playtime import handle_playtime
 from .modes import GAMING, MODES, NORMAL, Mode, requested_mode
 from .mute import press_mute, switch_running, take_requests
@@ -99,6 +100,8 @@ OPEN_CONFIG = re.compile(
 
 def _respond(text: str, brain, searcher: Callable[..., str | None]) -> Reply:
     if reply := routines.handle_routines(text):
+        return reply
+    if reply := handle_playlists(text):
         return reply
     if is_clip(text):
         return clip()

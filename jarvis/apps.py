@@ -162,6 +162,9 @@ STARTER_CONFIG = GUIDE + """
 [aliases]
 # "music" = "spotify"      # what you say = the app to open
 
+[playlists]
+# "gym" = "https://open.spotify.com/playlist/..."   # what you call it = the link you copied in Spotify
+
 [routines]
 # "get me ready to play" = ["gaming mode", "open Spotify", "open Discord", "open Minecraft"]   # what you say = the commands to do
 
@@ -169,7 +172,7 @@ STARTER_CONFIG = GUIDE + """
 # "Terraria" = ["set the volume to 40"]          # done when this game starts
 # "Terraria closed" = ["set the volume to 70"]   # and when it closes
 """
-FREE_SECTIONS = ("aliases", "routines", "when_playing")  # the user picks the names in these
+FREE_SECTIONS = ("aliases", "playlists", "routines", "when_playing")  # the user picks the names in these
 
 
 def edit_config(config: Path = CONFIG) -> str:
@@ -270,7 +273,7 @@ def tidy(settings: dict) -> tuple[dict, list[str]]:
     unknown = [k for k in tidied if k not in ("voice", "brain", "games", "screen", *FREE_SECTIONS)]
     places = [(None, {k: v for k, v in settings.items() if not isinstance(v, dict)}), *((k, dict(v)) for k, v in tidied.items())]
     for place, entries in places:
-        if place in ("routines", "when_playing"):
+        if place in ("playlists", "routines", "when_playing"):
             continue
         for name, value in entries.items():
             home = homes.get(name)

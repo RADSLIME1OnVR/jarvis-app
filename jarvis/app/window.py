@@ -28,7 +28,7 @@ from . import places, settings
 HERE = Path(__file__).parent
 OUTPUT = history.LOG.with_name("output.log")  # what the terminal would show
 ASKED = DATA_HOME / "jarvis" / "asked"  # there once the user was asked how he should act
-TABLES = ("aliases", "routines", "when_playing")
+TABLES = ("aliases", "playlists", "routines", "when_playing")
 TERMINALS = (["kitty"], ["konsole", "-e"], ["alacritty", "-e"], ["foot"], ["xterm", "-e"])
 
 

@@ -20,7 +20,7 @@ PLAYS = [
     re.compile(r"^(?:please |can you |could you )?play (?P<query>.+) (?:on|in) (?P<place>[^ ]+)$"),
 ]
 PLAY = re.compile(r"^(?:please |can you |could you )?play (?P<query>.+)")
-VAGUE = re.compile(r"^(?:(?:some|my|a|any|the) )?(?:music|song|songs|something|playlist|tunes)$")
+VAGUE = re.compile(r"^(?:(?:some|my|a|any|the) )?(?:music|song|songs|something|tunes)$")
 GOOGLE = re.compile(r"^(?:please )?(?:google|search(?: up)?(?: for)?) (?P<query>.+)")
 GO_TO = re.compile(r"^(?:please |can you )?(?:open(?: up)?|go (?:to|on)|pull up|visit) (?:the )?(?P<name>.+)$")
 OPEN = re.compile(r"\b(?:open up|open|switch to|launch|start|run|play)\b\s+(.+)")
@@ -28,7 +28,7 @@ OPEN = re.compile(r"\b(?:open up|open|switch to|launch|start|run|play)\b\s+(.+)"
 QUESTION = re.compile(r"^(?:how|what|whats|why|who|whos|when|where|which|is|are|should|do|does|did|tell)\b")
 HELP = re.compile(r"\bwhat (?:all )?(?:can|do) you do\b|\bwhat are you able to do\b|^help$")
 ABILITIES = (
-    "I can open your apps or switch to them, search in apps and websites, play songs in Spotify, type what you say, and press Enter. "
+    "I can open your apps or switch to them, search in apps and websites, play songs and playlists in Spotify, type what you say, and press Enter. "
     "I can also answer questions if my brain is set up. "
     "For example: open Discord and Steam. Or: search YouTube for castle builds. Or: type hello everyone, and press enter."
 )

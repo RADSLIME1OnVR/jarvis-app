@@ -162,7 +162,7 @@ def test_finds_a_spotify_track(monkeypatch):
 
     link = "https://open.spotify.com/intl-de/track/4uLU6hMCjMI75M1A2tKUQC?si=x"
     monkeypatch.setattr(spotify.web, "results", lambda q: [{"href": "https://example.com"}, {"href": link}])
-    assert spotify.find_track("anything") == "spotify:track:4uLU6hMCjMI75M1A2tKUQC"
+    assert spotify.find("anything") == "spotify:track:4uLU6hMCjMI75M1A2tKUQC"
 
 
 def test_looks_at_the_screen_only_when_asked(monkeypatch):

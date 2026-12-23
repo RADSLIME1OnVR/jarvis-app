@@ -85,7 +85,7 @@ TOOLS = [
                 "properties": {
                     "place": {"type": "string", "description": "The app or website"},
                     "query": {"type": "string", "description": "The words to search for"},
-                    "play": {"type": "boolean", "description": "True to start playing a song in Spotify"},
+                    "play": {"type": "boolean", "description": "True to start playing a song, playlist or album in Spotify"},
                 },
                 "required": ["place", "query"],
             },

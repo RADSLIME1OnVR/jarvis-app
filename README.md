@@ -69,6 +69,8 @@ Search and play:
 - "Jarvis, search YouTube for castle builds" (also Google, Twitch, Reddit, Wikipedia, Amazon, GitHub, Modrinth, CurseForge and Steam)
 - "Jarvis, search for the Zorchard group chat on Discord" jumps to that chat
 - "Jarvis, open Spotify and play Just Monika by Random Encounters"
+- "Jarvis, play my gym playlist". He can't look inside your Spotify account, so save each playlist once: in Spotify, click its three dots, Share, Copy link, and say "Jarvis, save this playlist as gym". The Routines page of the app lists them.
+- "Jarvis, play the playlist lofi beats" or "play the album Meteora" finds a public one
 - In other apps, Jarvis presses Ctrl+F and types the words
 
 Games and websites:

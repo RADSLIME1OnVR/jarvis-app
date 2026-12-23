@@ -213,3 +213,30 @@ def fill_half(handle: int, right: bool) -> bool:
     wide = half + (seen[0] - outer.left) + (outer.right - seen[2])
     tall = work.bottom - work.top + (seen[1] - outer.top) + (outer.bottom - seen[3])
     return bool(user32.SetWindowPos(handle, None, left, top, wide, tall, 0x0014))  # keep the order, don't activate
+
+
+user32.OpenClipboard.argtypes = [wintypes.HWND]
+user32.GetClipboardData.argtypes, user32.GetClipboardData.restype = [wintypes.UINT], wintypes.HANDLE
+kernel32.GlobalLock.argtypes, kernel32.GlobalLock.restype = [wintypes.HANDLE], ctypes.c_void_p
+kernel32.GlobalUnlock.argtypes = [wintypes.HANDLE]
+
+
+def clipboard() -> str:
+    """The text the user copied, or nothing."""
+    for _ in range(5):  # another program may be using it
+        if user32.OpenClipboard(None):
+            break
+        time.sleep(0.05)
+    else:
+        return ""
+    try:
+        data = user32.GetClipboardData(13)  # text
+        place = kernel32.GlobalLock(data) if data else None
+        if not place:
+            return ""
+        try:
+            return ctypes.wstring_at(place)
+        finally:
+            kernel32.GlobalUnlock(data)
+    finally:
+        user32.CloseClipboard()

@@ -1,4 +1,4 @@
-"""Play a song in the Spotify app. No Spotify login or API key is needed here."""
+"""Play songs, playlists and albums in the Spotify app. No Spotify login or API key is needed here."""
 
 import re
 import time
@@ -8,32 +8,33 @@ from jeepney.io.blocking import open_dbus_connection
 
 from . import web
 from .pc import WINDOWS
+from .playlists import to_link
 
 PLAYER = DBusAddress(
     "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.spotify", "org.mpris.MediaPlayer2.Player"
 )
-TRACK = re.compile(r"open\.spotify\.com/(?:intl-[a-z]+/)?track/([A-Za-z0-9]{22})")
+PROPERTIES = DBusAddress("/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.spotify", "org.freedesktop.DBus.Properties")
 
 
-def find_track(song: str) -> str | None:
-    """Look the song up online and return its Spotify link."""
+def find(name: str, kind: str = "track") -> str | None:
+    """Look a song, playlist or album up online and return its Spotify link."""
     try:
-        results = web.results(f"{song} site:open.spotify.com/track")
+        results = web.results(f"{name} site:open.spotify.com/{kind}")
     except web.Offline:
         return None
     for result in results:
-        if found := TRACK.search(result.get("href", "")):
-            return f"spotify:track:{found[1]}"
+        if (link := to_link(result.get("href", ""))) and link.startswith(f"spotify:{kind}:"):
+            return link
     return None
 
 
-def play(track: str, seconds: float) -> bool:
-    """Ask the running Spotify app to play the track, waiting for it to start up if needed."""
+def play(link: str, seconds: float) -> bool:
+    """Ask the running Spotify app to play this link, waiting for it to start up if needed."""
     deadline = time.monotonic() + seconds
     try:
         with open_dbus_connection(bus="SESSION") as bus:
             while True:
-                reply = bus.send_and_get_reply(new_method_call(PLAYER, "OpenUri", "s", (track,)), timeout=5)
+                reply = bus.send_and_get_reply(new_method_call(PLAYER, "OpenUri", "s", (link,)), timeout=5)
                 if reply.header.message_type is not MessageType.error:
                     return True
                 if time.monotonic() >= deadline:
@@ -43,5 +44,35 @@ def play(track: str, seconds: float) -> bool:
         return False
 
 
+def now_playing() -> str:
+    """The song that Spotify is playing, or nothing when it is quiet or closed."""
+    try:
+        with open_dbus_connection(bus="SESSION") as bus:
+            answer = bus.send_and_get_reply(new_method_call(PROPERTIES, "GetAll", "s", ("org.mpris.MediaPlayer2.Player",)), timeout=2)
+            if answer.header.message_type is MessageType.error:
+                return ""
+            player = answer.body[0]
+            song = player["Metadata"][1]["mpris:trackid"][1]
+            return str(song) if player["PlaybackStatus"][1] == "Playing" else ""
+    except (OSError, KeyError, ValueError, RuntimeError, IndexError):
+        return ""
+
+
+def play_all(link: str, seconds: float) -> bool | None:
+    """Open a playlist or album. True once a new song plays, None if it only opened, False if Spotify didn't answer.
+
+    Some versions of Spotify only show the page. Pressing play then would go on with the old music, so that is left to the user.
+    """
+    before = now_playing()
+    if not play(link, seconds):
+        return False
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        if (song := now_playing()) and song != before:
+            return True
+        time.sleep(0.25)
+    return None
+
+
 if WINDOWS:
-    from .windows.controls import play_track as play  # noqa: F811
+    from .windows.controls import now_playing, play_track as play  # noqa: F811
