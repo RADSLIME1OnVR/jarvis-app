@@ -24,11 +24,13 @@ class Setting:
 
 OTHERS = tuple((p, p.capitalize()) for p in PRESETS if p not in ("classic", "tenna", "ultron"))
 PAGES: dict[str, list[Setting]] = {
+    "Themes": [
+        Setting("blips", "Talking sounds in the Tenna theme"),
+    ],
     "Look": [
         Setting("animated", "Show him on the screen", "The panel that pops up while he listens and answers.", usual=False),
         Setting("place", "Where he appears", kind="choice", usual="bottom", choices=tuple((p, p.capitalize()) for p in PLACES)),
         Setting("animated_in_games", "Show him in games too", "Uses a little of the graphics card.", usual=False),
-        Setting("blips", "Talking sounds in the Tenna theme"),
     ],
     "Voice": [
         Setting("voice", "Voice", "A new voice is downloaded the first time.", "choice", DEFAULT, tuple((n, f"{n.capitalize()}: {k.about}") for n, k in KINDS.items())),

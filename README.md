@@ -276,11 +276,11 @@ Say **"Jarvis, change into Tenna"**, **"Jarvis, change into Ultron"** or **"Jarv
 | Voice | talking sounds, and you read the answers | words | words, in a deep robot voice |
 | Personality | a loud, corny showman | a polite butler | a grand, sarcastic machine |
 
-You can also run `jarvis set theme jarvis`.
+You can also pick one on the **Themes** page of the app, or run `jarvis set theme jarvis`.
 
 In the Tenna theme he talks in sounds instead of words, and you read his answers (see [His voice](#his-voice)). To use your own, run `jarvis blips ~/Downloads/talking.mp3` (WAV, OGG, MP3, FLAC or Opus). A recording with many sounds in a row is cut into separate ones, so they fit answers of any length. `jarvis blips off` goes back to the built-in sounds. To turn the sounds off: `jarvis set blips false`
 
-Without pictures of his own, he is the drawing made for this project. To use other pictures, put PNG files with a see-through background in a zip file. Then click **Pick pictures...** on the **Look** page, or run `jarvis sprites ~/Downloads/pictures.zip`. Their names decide when they show: `listening.png`, `thinking.png`, and `talking-1.png`, `talking-2.png` and so on, which take turns. `jarvis sprites off` goes back to the usual ones.
+Without pictures of his own, he is the drawing made for this project. To use other pictures, put PNG files with a see-through background in a zip file. Then click **Pick pictures...** on the **Themes** page, or run `jarvis sprites ~/Downloads/pictures.zip`. Their names decide when they show: `listening.png`, `thinking.png`, and `talking-1.png`, `talking-2.png` and so on, which take turns. `jarvis sprites off` goes back to the usual ones.
 
 The host and the text box are original drawings made for this project. The letters are the free font VT323. Deltarune and Tenna belong to Toby Fox. This is a fan tribute and contains nothing from the game. Ultron's face is our own drawing too, and his voice is a changed free voice, not the actor's. Ultron and Iron Man belong to Marvel.
 

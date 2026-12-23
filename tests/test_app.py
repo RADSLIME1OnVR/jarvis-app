@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import subprocess
 import sys
 import tomllib
@@ -22,6 +23,11 @@ def config(tmp_path, monkeypatch):
 def test_every_setting_is_in_the_window():
     known = {name for section, lines in apps.starter_lines().items() if section not in apps.FREE_SECTIONS for name in lines}
     assert known - {"theme"} == set(settings.ALL)  # the theme has its own buttons
+
+
+def test_every_page_of_settings_has_a_tab():
+    names = re.search(r"property var names: (\[.*\])", (Path(settings.__file__).parent / "Main.qml").read_text())[1]
+    assert set(settings.PAGES) <= set(json.loads(names))
 
 
 def values():

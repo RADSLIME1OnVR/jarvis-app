@@ -19,7 +19,7 @@ ApplicationWindow {
     readonly property var doing: jarvis.status
     readonly property var themes: [["tenna", "Tenna", "TV host, talking sounds, showman"], ["jarvis", "Jarvis", "Iron Man reactor, spoken words, butler"], ["ultron", "Ultron", "Red-eyed robot, deep voice, sarcastic"]]
     readonly property string he: themes.find(t => t[0] === look.theme)[1]
-    readonly property var names: ["Home", "Look", "Voice", "Personality", "Brain", "Memory", "Games", "Routines", "Privacy", "Updates"]
+    readonly property var names: ["Home", "Themes", "Look", "Voice", "Personality", "Brain", "Memory", "Games", "Routines", "Privacy", "Updates"]
     function settingsOf(title) { const found = jarvis.pages.find(p => p.title === title); return found ? found.rows : [] }
 
     Rectangle {
@@ -111,13 +111,14 @@ ApplicationWindow {
             id: only
             title: window.names[window.page]
             about: ({
+                "Themes": "A theme changes his look, his voice and his personality. You can also say “" + window.he + ", change into " + (look.ultron ? "Jarvis" : "Ultron") + "”.",
                 "Look": "Changes work from your next command, without a restart.",
                 "Voice": look.tenna ? "In the Tenna theme he makes talking sounds and you read his answers. When you can't see him, he uses words." : "",
                 "Brain": "For questions and chats. It runs on this PC, with Ollama.",
                 "Games": "In gaming mode he uses less of the PC and stays quiet unless you ask him something.",
                 "Privacy": "Nothing he hears leaves this PC. Only searches and the weather use the internet."
             })[title] || ""
-            ThemePicker { visible: only.title === "Look"; Layout.fillWidth: true; Layout.bottomMargin: 6 }
+            ThemePicker { visible: only.title === "Themes"; Layout.fillWidth: true; Layout.bottomMargin: 6 }
             Card {
                 visible: only.title === "Personality"; Layout.fillWidth: true
                 Label { text: "What this theme tells him"; color: look.dim; font.pixelSize: 13 }
@@ -127,7 +128,7 @@ ApplicationWindow {
             SetupCard { visible: only.title === "Brain" && Qt.platform.os === "windows" && (jarvis.brain === "" || jarvis.setup.running); Layout.fillWidth: true }
             BrainCard { visible: only.title === "Brain" && !(Qt.platform.os === "windows" && jarvis.brain === ""); Layout.fillWidth: true }
             Settings { of: only.title }
-            OwnFiles { visible: only.title === "Look"; Layout.fillWidth: true }
+            OwnFiles { visible: only.title === "Themes"; Layout.fillWidth: true }
             Table {
                 visible: only.title === "Games"; Layout.fillWidth: true; Layout.topMargin: 14
                 look: window.look; section: "when_playing"; title: "When a game starts"
@@ -318,10 +319,6 @@ ApplicationWindow {
                 Push { look: window.look; visible: !!doing.running; text: doing.muted ? "Unmute the microphone" : "Mute the microphone"; onClicked: jarvis.toggleMute() }
                 Push { look: window.look; visible: !!doing.running; text: doing.gaming ? "Leave gaming mode" : "Gaming mode"; onClicked: jarvis.gaming(!doing.gaming) }
                 Push { look: window.look; visible: !!doing.running && jarvis.test === ""; text: "Test him"; onClicked: jarvis.startTest() }
-                Repeater {
-                    model: window.themes.filter(t => t[0] !== look.theme)
-                    Push { required property var modelData; look: window.look; text: "Change into " + modelData[1]; onClicked: jarvis.becomes(modelData[0]) }
-                }
             }
             Card {
                 Layout.fillWidth: true
