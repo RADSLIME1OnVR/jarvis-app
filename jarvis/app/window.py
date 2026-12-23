@@ -3,6 +3,7 @@
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")  # the window brings its own looks
@@ -39,6 +40,7 @@ class Bridge(QObject):
     said = Signal(str, arguments=["text"])  # something to tell the user at the bottom of the window
     answered = Signal(str, str, arguments=["command", "answer"])  # for a typed command
     setupNews = Signal()
+    testNews = Signal()
     updated = Signal(bool, str, arguments=["worked", "text"])
 
     def __init__(self) -> None:
@@ -51,7 +53,8 @@ class Bridge(QObject):
         self._brain_check = ""
         self._checking = self._check_again = False
         self._setup = {"running": False, "part": 0.0, "text": "", "problem": "", "pc": ""}
-        self._start_again = False
+        self._start_again = self._test_next = False
+        self._test, self._test_began, self._spoke = "", 0.0, False
         self._timer = QTimer(self, interval=250)
         self._timer.timeout.connect(self._look)
         self._timer.start()
@@ -75,6 +78,7 @@ class Bridge(QObject):
             self._start_again = False
             QTimer.singleShot(0, self.start)
         now["starting"] = self._starting is not None
+        self._go_on_testing(now)
         if now != self._news:
             self._news = now
             self.news.emit()
@@ -401,10 +405,76 @@ class Bridge(QObject):
             self.changed.emit()
             if worked:
                 mute.stop_running()  # he only finds his brain when he starts
-                self._start_again = True
+                self._start_again = self._test_next = True
 
         self._setup_is(running=True, part=0.0, text="Getting ready...", problem="")
         self._run(["get-ready"], done, line)
+
+    # ---- a quick test: does he hear his name, and does the user hear him?
+
+    @Property(str, notify=testNews)
+    def test(self) -> str:
+        """The step: "name", "muted", "quiet", "unclear", "gone", "sound" while he makes one, "heard" for the question, "silent" or "done"."""
+        return self._test
+
+    def _test_is(self, step: str) -> None:
+        if step != self._test:
+            self._test = step
+            self.testNews.emit()
+
+    @Slot()
+    def startTest(self) -> None:
+        self._test_began, self._spoke = time.time(), False
+        self._test_is("name")
+
+    @Slot()
+    def endTest(self) -> None:
+        self._test_is("")
+
+    def _go_on_testing(self, now: dict) -> None:
+        """Look at what he is doing. The microphone part passes as soon as he wakes up."""
+        if self._test_next and now.get("ready"):
+            self._test_next = False
+            self.startTest()
+        if self._test not in ("name", "muted", "quiet", "unclear", "gone"):
+            return
+        if not now["running"]:
+            if not now["starting"]:
+                self._test_is("gone")
+        elif now.get("muted"):
+            self._test_is("muted")
+        elif now.get("mode") == "listening":
+            self._spoke = True
+            self._test_is("name")
+        elif self._spoke:  # he heard his name, and is done with whatever was said after it
+            if now.get("mode") != "thinking":
+                self.playSound()
+        elif self._test in ("muted", "gone"):
+            self.startTest()
+        elif time.time() - self._test_began > 12:
+            self._test_is("unclear" if now.get("sound", 0) > self._test_began else "quiet")
+
+    @Slot()
+    def playSound(self) -> None:
+        def done(worked: bool, words: str) -> None:
+            if self._test == "sound":
+                self._test_is("heard" if worked else "silent")
+                if not worked and words:
+                    self.said.emit(words.splitlines()[-1])
+
+        self._test_is("sound")
+        self._run(["test-sound"], done)
+
+    @Slot(bool)
+    def heardIt(self, yes: bool) -> None:
+        self._test_is("done" if yes else "silent")
+
+    @Slot(str)
+    def openSoundSettings(self, page: str) -> None:
+        if WINDOWS:
+            QDesktopServices.openUrl(QUrl("ms-settings:privacy-microphone" if page == "allow" else "ms-settings:sound"))
+        else:
+            open_detached(["systemsettings", "kcm_pulseaudio"])
 
     @Property(bool, notify=changed)
     def asksHowToAct(self) -> bool:

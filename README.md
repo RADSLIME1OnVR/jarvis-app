@@ -337,6 +337,12 @@ Run `jarvis usage` in another terminal while he is running. It measures for ten 
 
 In KDE, open System Settings > Keyboard > Shortcuts, choose Add New > Command or Script, and enter `/home/YOUR_USERNAME/.local/bin/jarvis mute`. Then give it a key. Press it once to mute Jarvis and again to unmute. While muted, Jarvis doesn't record anything.
 
+## Can he hear me?
+
+Click **Test him** on the Home page. You say "Hey Jarvis", he makes a sound, and the window tells you what to check if one of them doesn't work. On Windows this also comes by itself after the setup.
+
+On Windows he doesn't react when a friend in a call or a video says his name. For that he keeps the last 40 seconds of what the PC plays in memory, and compares it when he hears his name or an answer. It is never saved or sent anywhere.
+
 ## Your own names for apps
 
 Create `~/.config/jarvis/config.toml`. Updates never change this file.

@@ -209,6 +209,34 @@ def load_brain():
     return brain
 
 
+LOUD = 600  # any voice reaches this, of 32768. A microphone that is off, or the wrong one, doesn't.
+
+
+def telling_when_loud(frames):
+    """The same frames. The window's test wants to know whether the microphone hears anything."""
+    import numpy as np
+
+    told = 0.0
+    for frame in frames:
+        if time.monotonic() - told > 5 and np.abs(frame.astype(np.int32)).max() > LOUD:
+            told = time.monotonic()
+            state.tell(sound=time.time())
+        yield frame
+
+
+def test_sound() -> None:
+    """Say something, for the window to ask whether the user heard it."""
+    from .voice import Speaker
+
+    settings, look = voice_settings(), load_config().get("screen", {})
+    mode = "sometimes" if settings["speak"] == "never" else settings["speak"]
+    speak = Speaker(mode, settings["volume"], settings["robotic"], settings["voice"], lambda: screen.is_tenna(look) and look.get("blips") is not False)
+    if speak.voice.problem:
+        sys.exit(speak.voice.problem)
+    speak("If you can hear this, everything works.", True)
+    speak.wait()
+
+
 def wav_frames(path: Path):
     import numpy as np
 
@@ -292,8 +320,14 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
     if brain:
         brain.told = say
     microphone = None if recording else Microphone()
-    frames = iter(microphone) if microphone else wav_frames(recording)
+    frames = telling_when_loud(microphone) if microphone else wav_frames(recording)
 
+    if microphone and WINDOWS:
+        from .listen import RATE
+        from .windows.pc_sound import PcSound
+
+        pc_sound = PcSound()
+        ears.pc_sound = lambda seconds: pc_sound.last(seconds, RATE)
     ears.saying = lambda: speak.saying()  # speak changes when the settings do
 
     def show_panel() -> str:

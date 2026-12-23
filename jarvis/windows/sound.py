@@ -66,6 +66,15 @@ class Player:
             stream.close()
 
 
+def resample(data: np.ndarray, own: int, rate: int) -> np.ndarray:
+    if own > rate:  # high tones that don't fit would come back as hiss
+        width = 2 * round(4 * own / rate) + 1
+        taps = np.sinc((np.arange(width) - width // 2) * rate / own) * np.hanning(width)
+        data = np.convolve(data, taps / taps.sum(), "same")
+    spots = np.arange(int(len(data) * rate / own)) * own / rate
+    return np.interp(spots, np.arange(len(data)), data)
+
+
 def read_sound(file: Path, rate: int) -> bytes:
     """A sound file as 16-bit mono audio at this rate."""
     import soundfile
@@ -75,9 +84,4 @@ def read_sound(file: Path, rate: int) -> bytes:
             data, own = sound.read(sound.samplerate * LONGEST, dtype="float32", always_2d=True).mean(axis=1), sound.samplerate
     except soundfile.LibsndfileError as error:
         raise RuntimeError(str(error)) from error
-    if own > rate:  # high tones that don't fit would come back as hiss
-        width = 2 * round(4 * own / rate) + 1
-        taps = np.sinc((np.arange(width) - width // 2) * rate / own) * np.hanning(width)
-        data = np.convolve(data, taps / taps.sum(), "same")
-    spots = np.arange(int(len(data) * rate / own)) * own / rate
-    return (np.clip(np.interp(spots, np.arange(len(data)), data), -1, 1) * 32767).astype(np.int16).tobytes()
+    return (np.clip(resample(data, own, rate), -1, 1) * 32767).astype(np.int16).tobytes()

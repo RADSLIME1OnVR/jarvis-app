@@ -219,6 +219,35 @@ ApplicationWindow {
         }
     }
 
+    component TestCard: Card {
+        readonly property string step: jarvis.test
+        readonly property bool windows: Qt.platform.os === "windows"
+        readonly property bool hearing: step === "name" || step === "quiet" || step === "unclear" || step === "muted" || step === "gone"
+        Label { text: step === "done" ? "Everything works" : hearing ? "Quick test: can he hear you?" : "Quick test: can you hear him?"; color: look.accent; font { family: look.title; pixelSize: look.middle } }
+        Label {
+            text: ({
+                "name": "Say “Hey Jarvis” out loud, the way you normally talk.",
+                "quiet": "He hears nothing, or almost nothing. Check that the right microphone is picked" + (windows ? ", and that Windows lets desktop apps use it" : "") + ". Then turn him off and on, and say “Hey Jarvis” again.",
+                "unclear": "The microphone works, but he hasn't heard his name yet. Say “Hey Jarvis” again, a bit closer or slower.",
+                "muted": "His microphone is off. Click “Unmute the microphone” below.",
+                "gone": "He turned off. That usually means he found no microphone. Plug one in, then turn him on again.",
+                "sound": "He heard you. Now listen...",
+                "heard": "He just made a sound. Did you hear it?",
+                "silent": "Check that the right speakers or headphones are picked, and that the volume is up. His own volume is on the Voice page.",
+                "done": "Say “Hey Jarvis” any time. You can close this window, and he keeps listening."
+            })[step] || ""
+        }
+        Flow {
+            Layout.fillWidth: true; spacing: 8
+            Push { look: window.look; main: true; visible: step === "heard"; text: "Yes, I heard him"; onClicked: jarvis.heardIt(true) }
+            Push { look: window.look; visible: step === "heard"; text: "No"; onClicked: jarvis.heardIt(false) }
+            Push { look: window.look; main: true; visible: step === "silent"; text: "Play it again"; onClicked: jarvis.playSound() }
+            Push { look: window.look; visible: step === "quiet" || step === "silent" || step === "gone"; text: "Sound settings"; onClicked: jarvis.openSoundSettings("sound") }
+            Push { look: window.look; visible: windows && step === "quiet"; text: "Allow the microphone"; onClicked: jarvis.openSoundSettings("allow") }
+            Push { look: window.look; main: step === "done"; visible: step !== "sound" && step !== "heard"; text: step === "done" ? "Done" : "Skip the test"; onClicked: jarvis.endTest() }
+        }
+    }
+
     component AskCard: Card {
         Label { text: "How should he act?"; color: look.accent; font { family: look.title; pixelSize: look.middle } }
         Label { text: "Tell him in your own words how you want your assistant to be. He keeps to it in every answer." }
@@ -279,13 +308,15 @@ ApplicationWindow {
                 Connections { target: jarvis; function onNews() { hero.refresh() } }
             }
             SetupCard { visible: jarvis.needsSetup || jarvis.setup.running; skippable: true; Layout.fillWidth: true }
-            AskCard { visible: jarvis.asksHowToAct && !jarvis.setup.running; Layout.fillWidth: true }
+            TestCard { visible: jarvis.test !== ""; Layout.fillWidth: true }
+            AskCard { visible: jarvis.asksHowToAct && !jarvis.setup.running && (jarvis.test === "" || jarvis.test === "done"); Layout.fillWidth: true }
             Flow {
                 visible: !jarvis.needsSetup && !jarvis.setup.running
                 Layout.fillWidth: true; Layout.topMargin: 4; spacing: 8
                 Push { look: window.look; main: !doing.running; text: doing.running || doing.starting ? "Turn off" : "Turn on"; onClicked: doing.running || doing.starting ? jarvis.stop() : jarvis.start("") }
                 Push { look: window.look; visible: !!doing.running; text: doing.muted ? "Unmute the microphone" : "Mute the microphone"; onClicked: jarvis.toggleMute() }
                 Push { look: window.look; visible: !!doing.running; text: doing.gaming ? "Leave gaming mode" : "Gaming mode"; onClicked: jarvis.gaming(!doing.gaming) }
+                Push { look: window.look; visible: !!doing.running && jarvis.test === ""; text: "Test him"; onClicked: jarvis.startTest() }
                 Push { look: window.look; text: look.tenna ? "Change into Jarvis" : "Change into Tenna"; onClicked: jarvis.becomes(look.tenna ? "jarvis" : "tenna") }
             }
             Card {

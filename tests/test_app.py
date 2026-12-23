@@ -195,3 +195,37 @@ print(json.dumps([seen, load_config().get("brain", {}).get("instructions")]))
         env = os.environ | {"HOME": str(home), "XDG_CONFIG_HOME": f"{home}/c", "XDG_DATA_HOME": f"{home}/d", "XDG_STATE_HOME": f"{home}/s", "XDG_RUNTIME_DIR": str(home), "QT_QPA_PLATFORM": "offscreen"}
         out = subprocess.run([sys.executable, "-c", code, typed], env=env, capture_output=True, text=True, timeout=30)
         assert json.loads(out.stdout.splitlines()[-1]) == [[False, True, False], saved], out.stderr
+
+
+def test_quick_test_walks_through_every_step():
+    """The window's test of the microphone and the sound, with a pretend Jarvis."""
+    code = """
+import json, time
+from jarvis.app import window
+now = {}
+window.state.read = lambda: dict(now) or None
+bridge = window.Bridge()
+bridge._run = lambda words, done, each_line=None: played.append(done)
+played, steps = [], []
+def look(**news):
+    now.update(news); bridge._look(); steps.append(bridge.test)
+bridge._test_next = True
+look()
+look(pid=1, ready=True, mode="off", muted=False)
+look(muted=True)
+look(muted=False)
+bridge._test_began -= 20; look()
+bridge._test_began -= 0; look(sound=time.time())
+look(mode="listening")
+look(mode="thinking")
+look(mode="done")
+played[0](True, ""); steps.append(bridge.test)
+bridge.heardIt(False); steps.append(bridge.test)
+bridge.playSound(); played[1](True, ""); bridge.heardIt(True); steps.append(bridge.test)
+bridge.startTest(); now.clear(); look()
+bridge.endTest(); steps.append(bridge.test)
+print(json.dumps(steps))
+"""
+    out = subprocess.run([sys.executable, "-c", code], env=os.environ | {"QT_QPA_PLATFORM": "offscreen"}, capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stderr
+    assert json.loads(out.stdout.splitlines()[-1]) == ["", "name", "muted", "name", "quiet", "unclear", "name", "name", "sound", "heard", "silent", "done", "gone", ""]

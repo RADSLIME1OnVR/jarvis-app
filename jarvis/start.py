@@ -33,6 +33,11 @@ def run_part() -> None:
 
         run()
         return
+    if sys.argv[1:2] == ["test-sound"]:  # for the window
+        from .main import test_sound
+
+        test_sound()
+        return
     if sys.argv[1:2] == ["listen"]:  # the same as no words at all, which open the window when this is an AppImage
         del sys.argv[1]
     if sys.argv[1:2] == ["gaming"]:

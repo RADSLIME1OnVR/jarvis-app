@@ -31,6 +31,13 @@ QUIET_AFTER = 2.0  # stop checking for the wake word after this much quiet
 SURE_THRESHOLD = 0.7
 CONFIRM_AFTER = 1.2
 NAME = re.compile(r"\b(?:j|ch|g|dj)[aeu]r?[vb][aei]s\b", re.IGNORECASE)  # also "Jervis", "Charvis", "Javis"
+# What the transcriber sometimes makes of "Jarvis". These are other names too, so only at the start, only when the wake word
+# model heard something like "Jarvis" as well, and not in "Travis is coming over".
+SOUNDS_LIKE = re.compile(
+    r"^(\W*(?:(?:hey|hi|okay|ok|yo|so|um|uh)\W+)*)(?:tr?[ae]r?[vb][aeiu]s|d[aeu]r[vb]is|jorgis|jarvus)\b(?!'|\W+(?:is|was|has|had|and|said|says|will|did|does|told|got|came|went)\b)",
+    re.IGNORECASE,
+)
+SOUNDS_LIKE_THRESHOLD = 0.1
 # In the Tenna theme he also wakes up on "Tenna". That model was made for this project from computer voices. It also likes
 # "ten of them", so what was said always has to include the name, or what the transcriber makes of it.
 TENNA_MODEL = Path(__file__).with_name("tenna.onnx")
@@ -42,6 +49,8 @@ CHECK_SILENCE = 0.4  # first pause: act now if the command is already complete
 END_SILENCE = 1.0
 START_TIMEOUT = 4.0  # how long to wait for a command after the wake word
 MAX_COMMAND = 30.0  # long enough to dictate a message
+PC_CONTEXT = 2.5  # seconds of the PC's own sound to look for his name in
+PC_AFTER = 0.24  # and how long after the microphone heard it, so the whole name is in there
 MIN_SPEECH = 0.4  # shorter than this is only the tail of "Jarvis"
 
 THREADS = max(1, min(4, (os.cpu_count() or 2) // 2))
@@ -147,6 +156,14 @@ class Ears:
         self.keep_listening = False  # set this after an answer to let the user simply reply
         self.saying: Callable[[], str] = str  # what Jarvis himself is saying right now, "" if nothing
         self.vad = VAD(model_path=str(MODELS / "silero_vad.onnx"))
+        self.pc_sound: Callable[[float], list[np.ndarray]] = lambda seconds: []  # what the PC itself played in the last seconds
+
+    def _said_by_pc(self, sounds: list[np.ndarray], transcribe: Callable[[np.ndarray], str]) -> bool:
+        """Whether his name came out of the speakers, for example from a friend in a call."""
+        if any(self._named(text) or SOUNDS_LIKE.match(text) for text in map(transcribe, sounds)):
+            print("Someone in a call or video said my name, so I ignored it.", flush=True)
+            return True
+        return False
 
     def _score(self, frame: np.ndarray) -> float:
         """How much this sounds like his name. "Tenna" is never sure before it is written down."""
@@ -160,6 +177,9 @@ class Ears:
     def _as_jarvis(self, text: str, woken: bool) -> str:
         """The command as if it began with "Jarvis", which is the only name the rest of the program knows."""
         self.called_tenna = False
+        if woken and not NAME.search(text):
+            text = SOUNDS_LIKE.sub(r"\1Jarvis", text)
+        text = NAME.sub("Jarvis", text, count=1)  # the rest of the program doesn't know every spelling
         found = (TENNA if woken else TENNA_FIRST).search(text) if self.tenna else None
         if not found or ((jarvis := NAME.search(text)) and jarvis.start() < found.start()):
             return text
@@ -227,7 +247,12 @@ class Ears:
             total += FRAME_SECONDS
             talking = talking + FRAME_SECONDS if self.vad.predict(frame, frame_size=640) >= SPEECH_THRESHOLD else 0.0
             if talking >= STARTED_TALKING:
-                return self._command(frames, list(recent), 1.0, lambda: None, transcribe, is_complete, talking)
+                started = time.monotonic() - PRE_ROLL
+                text = self._command(frames, list(recent), 1.0, lambda: None, transcribe, is_complete, talking)
+                if text and any(same_words(text, transcribe(sound)) for sound in self.pc_sound(time.monotonic() - started)):
+                    print("That came from a call or video, so I ignored it.", flush=True)
+                    return None
+                return text
             if total >= FOLLOW_UP:
                 break
         return None
@@ -247,6 +272,7 @@ class Ears:
         woken = not speech  # and not simply replying
         silence = total = 0.0
         sure = False
+        from_pc: list[np.ndarray] | None = None
         text: str | None = None  # what was said up to the current pause
         for frame in frames:
             heard.append(frame)
@@ -259,8 +285,16 @@ class Ears:
                 text = None
             else:
                 silence += FRAME_SECONDS
+            if not sure and from_pc is None and total >= PC_AFTER:
+                # Not later: a friend without headphones sends the user's own voice back a moment after he spoke.
+                from_pc = self.pc_sound(PC_CONTEXT) if woken else []
             if not sure and total >= 0.4 and (score >= SURE_THRESHOLD or total >= CONFIRM_AFTER):
-                if score < SURE_THRESHOLD and not self._named(transcribe(np.concatenate(heard))):
+                if score < SURE_THRESHOLD:
+                    first = transcribe(np.concatenate(heard))
+                    if not self._named(first) and not (score >= SOUNDS_LIKE_THRESHOLD and SOUNDS_LIKE.match(first)):
+                        self.heard = heard
+                        return None
+                if from_pc and self._said_by_pc(from_pc, transcribe):
                     self.heard = heard
                     return None
                 sure = True
@@ -301,6 +335,13 @@ class Transcriber:
     def text(self, audio: np.ndarray) -> str:
         heard = self.model.recognize(audio.astype(np.float32) / 32768, sample_rate=RATE)
         return fix_words(heard, self.words)
+
+
+def same_words(text: str, other: str) -> bool:
+    """Whether most of the text is also in the other one, in the same order."""
+    words, others = (re.findall(r"[\w']+", t.lower()) for t in (text, other))
+    same = sum(block.size for block in difflib.SequenceMatcher(None, words, others, autojunk=False).get_matching_blocks())
+    return bool(words) and same / len(words) >= 0.6
 
 
 def fix_verb(text: str) -> str:
