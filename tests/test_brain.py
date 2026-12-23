@@ -4,7 +4,8 @@ import pytest
 
 from jarvis import brain as brain_module
 from jarvis.memory import Memory
-from jarvis import main
+from jarvis import brain_setup, main, sight, web
+from jarvis.modes import GAMING, NORMAL
 from jarvis.apps import DEFAULT_ALIASES, App
 from jarvis.commands import to_analyze
 from jarvis.brain import Brain, NoBrain
@@ -71,6 +72,66 @@ def test_answers_are_spoken_and_remembered(ask):
 @pytest.mark.parametrize("memory, model", [(16_311, "qwen3.5:4b"), (8_151, "qwen3.5:4b"), (0, "qwen3.5:2b")])
 def test_picks_a_model_that_fits(memory, model):
     assert pick_model(memory)[0] == model
+
+
+def test_the_small_brain_is_for_games(monkeypatch, tmp_path):
+    monkeypatch.setattr(brain_module, "SAVED", tmp_path / "brain.json")
+    brain_module.SAVED.write_text('{"model": "big", "card": true, "small": "small"}')
+    sent = []
+    monkeypatch.setattr(brain_module, "call", lambda path, body=None, timeout=90: sent.append((path[5:], body["model"])) or {"message": {"content": "Hi."}})
+    mind = Brain("big")
+    mind._chat([])
+    mind.follow(GAMING)
+    mind._chat([])
+    mind.follow(NORMAL)
+    mind._chat([])
+    assert sent == [("chat", "big"), ("generate", "big"), ("chat", "small"), ("generate", "small"), ("chat", "big")]
+    mind = Brain("big", {"graphics_card_in_games": True})
+    mind.follow(GAMING)
+    mind._chat([])
+    assert sent[-1] == ("chat", "big")
+    assert Brain("big", {"graphics_card": False})._fitting({"num_gpu": 0}) == "small"
+
+
+@pytest.mark.parametrize(("card", "saved", "better"), [(16_311, "qwen3.5:4b", True), (8_151, "qwen3.5:4b", False), (16_311, "qwen3.5:9b", False), (16_311, "my-own", False), (16_311, None, False)])
+def test_offers_a_smarter_brain(monkeypatch, card, saved, better):
+    monkeypatch.setattr(brain_setup, "saved_model", lambda: saved)
+    assert brain_setup.smarter(card) == better
+
+
+def test_what_he_knows_about_the_picture(monkeypatch):
+    sent = []
+    mind = Brain("test")
+    monkeypatch.setattr(mind, "_chat", lambda messages, **more: sent.append(messages) or {"content": "A wolf."})
+    monkeypatch.setattr(brain_module.web, "about_game", lambda game: "Boris: a wolf in overalls.")
+    monkeypatch.setattr(brain_module, "active_title", lambda: "Holiday photos")
+    mind.history = [{"role": "assistant", "content": "Bendy's Revenge is a great DLC."}]
+    mind._see("What is this?", "PICTURE", "one sentence")
+    assert "Holiday photos" in sent[0][0]["content"] and "Revenge" not in str(sent[0])  # an old mistake isn't repeated
+    monkeypatch.setattr(brain_module.games, "_now", "Bendy: Lone Wolf")
+    mind._see("What is this?", "PICTURE", "one sentence")
+    assert "playing Bendy: Lone Wolf" in sent[1][0]["content"] and "Boris: a wolf" in sent[1][0]["content"]
+    mind.online = False
+    mind._see("What is this?", "PICTURE", "one sentence")
+    assert "Boris" not in sent[2][0]["content"]
+
+
+def test_facts_about_a_game_are_looked_up_once(monkeypatch):
+    asked = []
+    monkeypatch.setattr(web, "_games", {})
+    monkeypatch.setattr(web, "results", lambda query, count: asked.append(query) or [{"title": "Wiki", "body": "Boris is a wolf."}])
+    assert web.about_game("Bendy") == web.about_game("Bendy") == "Wiki: Boris is a wolf." and len(asked) == 1
+
+
+def test_big_pictures_get_smaller(tmp_path):
+    from PySide6.QtGui import QImage
+
+    file = tmp_path / "screen.png"
+    QImage(2560, 1440, QImage.Format.Format_RGB32).save(str(file))
+    sight.shrink(file, 1280)
+    assert (QImage(str(file)).width(), QImage(str(file)).height()) == (1280, 720)
+    sight.shrink(file, 1920)
+    assert QImage(str(file)).width() == 1280
 
 
 def test_simple_commands_skip_the_brain_and_questions_reach_it(monkeypatch):
@@ -173,7 +234,7 @@ def test_looks_at_the_screen_only_when_asked(monkeypatch):
         return {"message": {"content": "A game menu.", "tool_calls": [tool("type_text", text="evil")]}}
 
     monkeypatch.setattr(brain_module, "call", call)
-    monkeypatch.setattr(brain_module.sight, "screenshot", lambda: "PICTURE")
+    monkeypatch.setattr(brain_module.sight, "screenshot", lambda widest: "PICTURE")
     nothing = lambda *a: pytest.fail("acted on something it saw")  # noqa: E731
     reply = Brain("test").ask("what's on my screen?", APPS, DEFAULT_ALIASES, nothing, nothing, nothing)
     assert reply.text == "A game menu." and reply.chat
@@ -277,7 +338,7 @@ def test_brain_gets_the_users_instructions():
 def test_analyze_always_looks_at_the_screen(monkeypatch, said, question):
     seen = []
     monkeypatch.setattr(brain_module, "call", lambda path, body=None, timeout=90: seen.append(body) or {"message": {"content": "A boss fight."}})
-    monkeypatch.setattr(brain_module.sight, "screenshot", lambda: "PICTURE")
+    monkeypatch.setattr(brain_module.sight, "screenshot", lambda widest: "PICTURE")
     if question is None:
         assert to_analyze(said) is None
         return
@@ -290,3 +351,25 @@ def test_analyze_always_looks_at_the_screen(monkeypatch, said, question):
 def test_a_repeated_date_is_not_read_aloud():
     assert Brain._spoken({"content": "(2024-06-15 14:32:17) The Fire Axe."}) == "The Fire Axe."
     assert Brain._spoken({"content": "[Tuesday, 09:10 PM] Hi."}) == "Hi." and Brain._spoken({"content": "(Sigh) Fine."}) == "(Sigh) Fine."
+
+
+@pytest.mark.parametrize(
+    ("text", "game", "query"),
+    [
+        ("Who is Boris?", "Bendy", "Bendy Who is Boris"),
+        ("who voices Tenna", "", "who voices Tenna"),
+        ("What DLC does Portal have?", "", "What DLC does Portal have"),
+        ("how do I beat the ink demon?", "Bendy", "Bendy how do I beat the ink demon"),
+        ("how do I beat the ink demon?", "", ""),
+        ("Who are you?", "Bendy", ""),
+        ("Who is my best friend?", "", ""),
+        ("Who is he?", "Bendy", ""),
+        ("who is luna", "", ""),
+        ("Who is Luna?", "", ""),  # the user's cat
+        ("what is the capital of France?", "Bendy", ""),
+        ("open spotify", "Bendy", ""),
+        ("tell me a joke", "Bendy", ""),
+    ],
+)
+def test_looks_up_what_small_models_get_wrong(text, game, query):
+    assert brain_module.must_look_up(text, game, "- My cat is Luna") == query

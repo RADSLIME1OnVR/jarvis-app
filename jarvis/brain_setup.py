@@ -7,7 +7,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from .brain import SAVED, Brain, NoBrain, call
+from .brain import SAVED, Brain, NoBrain, call, saved_model
 from .pc import WINDOWS
 from .process import QUIET
 from .usage import brain_on_card
@@ -18,6 +18,8 @@ MODELS = [
     (5_500, "qwen3.5:4b", "3.4 GB"),
     (0, "qwen3.5:2b", "2.7 GB"),
 ]
+# Clearly smarter, and it takes about 8 GB while loaded. During games he uses the small one, which can run without the card.
+BIG, BIG_SIZE, NEEDED_FOR_BIG = "qwen3.5:9b", "6.6 GB", 11_000
 # Without a card that can hold it, the brain needs the PC's own memory and a few processor cores.
 LEAST_MEMORY = 6_500  # a PC with 8 GB shows a bit less
 LEAST_CORES = 4
@@ -69,6 +71,11 @@ def fits_this_pc(card: int, memory: int, cores: int) -> tuple[str, str] | None:
     if card < SMALLEST_CARD and (memory < LEAST_MEMORY or cores < LEAST_CORES):
         return None
     return pick_model(card)
+
+
+def smarter(card: int) -> bool:
+    """Whether this card has room for a better brain than the one in use."""
+    return card >= NEEDED_FOR_BIG and saved_model() in {model for _, model, _ in MODELS}
 
 
 def yes(question: str) -> bool:
@@ -138,6 +145,11 @@ def save(model: str, card: bool, **more: object) -> None:
     SAVED.write_text(json.dumps({"model": model, "card": card} | more))
 
 
+def pull(model: str) -> bool:
+    """Download it. An interrupted download goes on where it stopped."""
+    return subprocess.run([shutil.which("ollama") or "ollama", "pull", model]).returncode == 0
+
+
 def set_up() -> str:
     memory = graphics_memory()
     other = 0 if memory else other_card_memory()
@@ -165,15 +177,21 @@ def set_up() -> str:
 
     model, size = choice
     have = {m["name"] for m in call("/api/tags").get("models", [])}
+    big = max(memory, other) >= NEEDED_FOR_BIG
+    if big and BIG not in have:
+        print(f"Your card has room for a smarter brain, {BIG}. It's a free download of about {BIG_SIZE}. In games he goes on with {model}, so they keep their graphics card.")
+        big = yes("Download the smarter one?") and pull(BIG)
     if model not in have:
         if not yes(f"The best fit for this PC is {model}, a free download of about {size}. Download it?"):
             return "OK, nothing was downloaded."
-        subprocess.run([shutil.which("ollama") or "ollama", "pull", model], check=True)
+        if not pull(model):
+            return "The download stopped. Run jarvis brain again, and it goes on where it was."
+    small, model = model, BIG if big else model
 
     print("Trying it out. The first answer takes longer while the model loads.")
     if memory and try_out(model) is False:
         move_to_card(model)
     elif not memory:
         try_out(model)
-    save(model, max(memory, other) >= SMALLEST_CARD)
+    save(model, max(memory, other) >= SMALLEST_CARD, **({"small": small} if big else {}))
     return "The brain is on. Restart Jarvis to use it."

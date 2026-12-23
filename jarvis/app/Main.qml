@@ -194,6 +194,8 @@ ApplicationWindow {
     component BrainCard: Card {
         Label { text: jarvis.brain ? "The brain is on: " + jarvis.brain : "The brain is off. He can open apps and type, but not answer questions." }
         Label { visible: jarvis.brainCheck !== ""; text: jarvis.brainCheck }
+        Label { visible: jarvis.smarterBrain; text: "Your graphics card has room for a smarter brain. It's a free 6.6 GB download. In games he keeps using the small one." }
+        Push { look: window.look; main: true; visible: jarvis.smarterBrain; text: "Make him smarter..."; onClicked: jarvis.setUpBrain() }
         Row {
             spacing: 8
             Push { look: window.look; main: !jarvis.brain; text: jarvis.brain ? "Fix it..." : "Set it up..."; onClicked: jarvis.setUpBrain() }

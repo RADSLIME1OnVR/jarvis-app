@@ -47,6 +47,7 @@ PAGES: dict[str, list[Setting]] = {
         Setting("name", "What he calls you", kind="text", usual=""),
         Setting("instructions", "Instructions for him", "Added to the ones that come with the theme. Anything he should know about you, or how he should answer.", "long", ""),
         Setting("ending", "Say this after every answer", kind="text", usual=""),
+        Setting("casual_ending", "Make the ending casual", "He works it into what he just said, a bit different each time. Off means word for word."),
     ],
     "Brain": [
         Setting("library", "Folders he may search", "For questions like \"what do my notes say about castles?\" Put commas between them. For example ~/Documents/Notes.", "list", ()),

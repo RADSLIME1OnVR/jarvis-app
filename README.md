@@ -173,11 +173,13 @@ This sets up a free AI model that runs on your PC through [Ollama](https://ollam
 - "Hey Jarvis, what's a good name for a cat?"
 - "Hey Jarvis, type a birthday message for my friend"
 
+**A smarter brain:** with 11 GB of graphics memory or more, click "Make him smarter..." on the Brain page, or run `jarvis brain`. That gets Qwen3.5 9B, a free 6.6 GB download. It takes about 8 GB of graphics memory while you talk to him. In games he goes back to the small one, so your game keeps the card, unless you turned on "Use the graphics card in games too".
+
 Simple commands such as "open Vesktop" still work instantly without it. The model uses about 4 GB of graphics memory while you talk to it and frees it after one quiet minute. It looks up news, facts and the weather online, and it can still get things wrong. Only the search words or the city are sent, to a search engine or [Open-Meteo](https://open-meteo.com). Text from web pages can never make Jarvis open or type anything. It only presses Enter if you say "enter", "send" or "submit".
 
 After Jarvis answers a question, it keeps listening for six seconds, so you can reply without saying "Jarvis". Say "that's all" or stay quiet to end the conversation.
 
-Jarvis can also look at your screen: "Jarvis, what's on my screen?" To have him look for sure, start with **analyze**: "Jarvis, analyze, which of these should I pick?" or only "Jarvis, analyze". It takes one screenshot when you ask, looks at it on your PC, and deletes it straight away.
+Jarvis can also look at your screen: "Jarvis, what's on my screen?" To have him look for sure, start with **analyze**: "Jarvis, analyze, which of these should I pick?" or only "Jarvis, analyze". It takes one screenshot when you ask, looks at it on your PC, and deletes it straight away. In a game he knows which one you are playing, and looks up online who is in it, so only the name of the game is sent. He is told to describe what he sees and to say when he isn't sure, but he can still get things wrong, above all in games he knows little about.
 
 To change how it works, add any of these to `~/.config/jarvis/config.toml`. Jarvis uses it from your next command:
 
@@ -278,8 +280,10 @@ jarvis set instructions "I mostly play Minecraft. Keep answers short. Call me bo
 To make him say something after every single answer, set an ending. It doesn't depend on the brain, so it also comes after things like typing. He leaves it out for Spotify, so he doesn't talk over your music.
 
 ```
-jarvis set ending "At your service."
+jarvis set ending "I'm being watched."
 ```
+
+He works it into what he just said, a bit different each time: "Opening Cheese Rolling. The rolling kinda reminds me of how I'm being watched." To hear it word for word instead: `jarvis set casual_ending false`, or the switch on the Personality page. He skips it when he asks you something.
 
 You can also write your instructions in the file that `jarvis config` opens, under `[brain]`. For several lines, put three quotes around them. Only the brain reads them, so quick commands such as "open Discord" don't change.
 

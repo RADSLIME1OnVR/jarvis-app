@@ -3,6 +3,7 @@
 import os
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -53,6 +54,8 @@ class Bridge(QObject):
         self._brain_check = ""
         self._checks: list[dict] = []
         self._looking_around = False
+        self._smarter = False
+        threading.Thread(target=self._look_at_card, daemon=True).start()  # the driver can take a second to answer
         self._checking = self._check_again = False
         self._setup = {"running": False, "part": 0.0, "text": "", "problem": "", "pc": ""}
         self._start_again = self._test_next = False
@@ -344,6 +347,17 @@ class Bridge(QObject):
     @Property(str, notify=changed)
     def brain(self) -> str:
         return saved_model() or ""
+
+    def _look_at_card(self) -> None:
+        from ..brain_setup import graphics_memory, other_card_memory, smarter
+
+        self._smarter = smarter(graphics_memory() or other_card_memory())
+        self.changed.emit()
+
+    @Property(bool, notify=changed)
+    def smarterBrain(self) -> bool:
+        """Whether the card has room for a better one."""
+        return self._smarter and "9b" not in self.brain
 
     @Slot()
     def setUpBrain(self) -> None:

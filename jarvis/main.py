@@ -22,13 +22,13 @@ from .gamefiles import handle_game_files, press
 from .hearing import names_here, repair
 from .history import note, note_error, recent
 from .memory import Memory, handle_memory, is_memory_question
-from . import ask, captures, clipboard, clips, diagnostics, documents, followup, library, plugins, routines, screen, sessions, sight, state, tasks, timers, workspaces
+from . import ask, captures, clipboard, clips, diagnostics, documents, endings, followup, library, plugins, routines, screen, sessions, sight, state, tasks, timers, workspaces
 from .pc import WINDOWS
 from .playlists import handle_playlists
 from .playtime import handle_playtime
 from .modes import GAMING, MODES, NORMAL, Mode, requested_mode
 from .mute import press_mute, switch_running, take_requests
-from .personality import Personality, add_quip, ending_for, requested_personality
+from .personality import Personality, add_quip, requested_personality
 from .process import use_small_cores
 from .search import go_to_chat, in_chat, open_ready, open_site, search, site_address, web_search_site
 from .steps import Hands, run_steps, split_steps
@@ -632,7 +632,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         routine = routines.find_routine(text)
         if not routine and (mode := requested_mode(text)):
             set_mode(mode)
-            hello = f"{mode.hello} {ending_for(text, mode.hello, settings.get('ending'))}".strip()
+            hello = f"{mode.hello} {endings.after(text, mode.hello, settings)}".strip()
             say(hello)
             if mode.talkative:
                 speak(hello, True)
@@ -645,7 +645,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
             personality = wanted
             if brain:
                 brain.personality = wanted
-            hello = f"{wanted.hello} {ending_for(text, wanted.hello, settings.get('ending'))}".strip()
+            hello = f"{wanted.hello} {endings.after(text, wanted.hello, settings)}".strip()
             say(hello)
             if current.talkative:
                 speak(hello, True)
@@ -654,7 +654,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
             continue
         if is_shut_down(text):
             farewell = f"{personality.farewell}, {user_name()}." if user_name() else f"{personality.farewell}."
-            farewell = f"{farewell} {ending_for(text, farewell, settings.get('ending'))}".strip()
+            farewell = f"{farewell} {endings.after(text, farewell, settings)}".strip()
             say(farewell)
             if current.talkative:
                 speak(farewell, True)
@@ -673,7 +673,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
             note_error(f"doing {text!r}", error)
             reply = Reply("Something went wrong with that. To see what, run jarvis history.")
         reply = replace(reply, text=add_quip(reply.text, personality))
-        ending = ending_for(text, reply.text, settings.get("ending"))
+        ending = endings.after(text, reply.text, settings)
         if settings.get("history") is not False:
             note(text, "(about a text of yours)" if reply.private else reply.text)
         clipboard.last_answer = reply.text
@@ -748,7 +748,7 @@ def main(mode: str = "") -> None:
                 answer = answer.replace("Say yes or no.", f"If so, type: yes, {'shut down' if 'shut down' in answer else 'restart'} the PC.")
             else:
                 answer = answer.replace("Say yes or no.", "I only do this after a yes, so ask me out loud, or in a terminal.")
-            say(f"{answer} {ending_for(text, answer, load_config().get('voice', {}).get('ending'))}".strip())
+            say(f"{answer} {endings.after(text, answer, load_config().get('voice', {}))}".strip())
         elif args.command == "apps":
             print("\n".join(sorted((a.name for a in find_apps()), key=str.lower)))
         elif args.command == "mute":

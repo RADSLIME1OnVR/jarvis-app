@@ -138,6 +138,7 @@ STARTER_CONFIG = GUIDE + """
 # voice = "alan"           # talk in words (normally "blips"); say "Jarvis, what voices do you have?" to hear the others
 # robotic = 0.5            # from 0 (natural voice) to 1 (very robotic)
 # ending = "At your service."   # said after every answer, also after typing, but never for Spotify
+# casual_ending = false     # say the ending exactly as it is, instead of working it into what he just said
 # conversation = false     # always wait for "Jarvis", even right after an answer
 # history = false          # don't write down what he heard and answered
 # words = ["Zorchard"]     # unusual names Jarvis should recognize

@@ -2,12 +2,14 @@
 
 import base64
 import subprocess
+import sys
 import tempfile
 from collections.abc import Callable
 from contextlib import AbstractContextManager, nullcontext
 from pathlib import Path
 
 from .captures import picture
+from .process import QUIET
 
 
 # Hides his own panel for a moment, so he doesn't look at himself.
@@ -18,13 +20,33 @@ class CannotSee(RuntimeError):
     pass
 
 
-def screenshot() -> str:
+# In a program of its own, so its libraries don't stay in memory.
+SHRINK = """
+import sys
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QImage
+image = QImage(sys.argv[1])
+if image.width() > int(sys.argv[2]):
+    image.scaledToWidth(int(sys.argv[2]), Qt.TransformationMode.SmoothTransformation).save(sys.argv[1])
+"""
+
+
+def shrink(file: Path, widest: int) -> None:
+    """Make the picture smaller if it is wider than this. If that doesn't work, it stays as it is."""
+    try:
+        subprocess.run([sys.executable, "-c", SHRINK, str(file), str(widest)], capture_output=True, timeout=20, check=True, **QUIET)
+    except (OSError, subprocess.SubprocessError) as error:
+        print(f"I couldn't make the picture smaller: {error}", flush=True)
+
+
+def screenshot(widest: int = 1920) -> str:
     """The whole screen as base64 text, the way Ollama wants pictures."""
     with tempfile.TemporaryDirectory(prefix="jarvis-") as folder:
         file = Path(folder) / "screen.png"
         try:
             with out_of_the_way():
                 picture(file)
+            shrink(file, widest)
             return base64.b64encode(file.read_bytes()).decode()
         except FileNotFoundError as error:
             raise CannotSee("I need the Spectacle screenshot app to see your screen.") from error
