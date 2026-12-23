@@ -180,6 +180,9 @@ STARTER_CONFIG = GUIDE + """
 # lists = false            # no "add milk to my shopping list"
 # math = false             # leave sums and units to the brain
 # picks = false            # no coins, dice and "what should I play?"
+# quiz = false             # no "quiz me on my history notes"
+# break_every = 60         # minutes in a game before he suggests a break
+# screen_time = true       # count how long you use each app, for "what's my screen time today?"
 
 [extras]
 # focus_closes = ["discord", "steam"]   # what "Jarvis, focus for 30 minutes" closes

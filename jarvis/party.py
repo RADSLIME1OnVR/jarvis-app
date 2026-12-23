@@ -139,7 +139,7 @@ def stop() -> str:
     """End the game, and say how it went."""
     global _game
     game, _game = _game, None
-    if game and game["kind"] == "trivia" and game["asked"] > 1:
+    if game and game["kind"] in ("trivia", "quiz") and game["asked"] > 1:
         done = game["asked"] - 1
         return f"Good game. You got {game['right']} out of {done}."
     return "Good game."
@@ -284,6 +284,10 @@ def handle_party(text: str, brain) -> Reply | None:
         return Reply(stop(), chat=True)
     if _game["kind"] == "trivia":
         return _trivia(said)
+    if _game["kind"] == "quiz":
+        from .quiz import answered
+
+        return answered(said, brain)
     if _game["kind"] == "rather":
         return _rathered(said)
     return _number(said) if _game["kind"] == "number" else _twenty(said, brain)

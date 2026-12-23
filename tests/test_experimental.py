@@ -78,3 +78,68 @@ def test_picks_a_game_left_alone(monkeypatch):
 def test_each_can_be_turned_off(monkeypatch):
     monkeypatch.setattr(experimental, "load_config", lambda: {"experimental": {"math": False}})
     assert say("what's 2 plus 2") is None and say("flip a coin")
+
+
+def test_screen_time(monkeypatch, tmp_path):
+    from datetime import date, timedelta
+
+    from jarvis import screentime
+
+    monkeypatch.setattr(screentime, "FILE", tmp_path / "time.json")
+    monkeypatch.setattr(screentime, "load_config", dict)
+    assert "is off" in say("what's my screen time today?") and say("how long did I use Discord today") is None
+    monkeypatch.setattr(screentime, "load_config", lambda: {"experimental": {"screen_time": True}})
+    assert "haven't counted" in say("what's my screen time?")
+    for app, minutes in (("Vesktop", 30), ("Firefox", 90), ("Vesktop", 15)):
+        screentime.add(app, minutes * 60)
+    assert say("what's my screen time today?") == "2 hours and 15 minutes today. Most of it: Firefox 1 hour and 30 minutes, Vesktop 45 minutes."
+    assert say("how long did I use Discord today?") == "45 minutes today."
+    screentime.add("Old", 60, date.today() + timedelta(days=screentime.KEEP + 1))
+    assert len(screentime.load()) == 1  # older days are gone
+
+
+def test_which_app_is_in_use(monkeypatch):
+    from pathlib import Path
+
+    from jarvis import focus, screentime
+    from jarvis.apps import App
+
+    apps = [App("Files", Path("org.kde.dolphin.desktop"))]
+    monkeypatch.setattr(screentime, "WINDOWS", False)
+    monkeypatch.setattr(screentime, "_locked", lambda: False)
+    monkeypatch.setattr(screentime.games, "now", lambda: None)
+    for program, name in (("org.kde.dolphin", "Files"), ("dolphin", "Files"), ("some-tool", "Some tool"), ("", "")):
+        monkeypatch.setattr(focus, "ask_kwin", lambda question, called, program=program: program)
+        assert screentime.in_use(apps) == name
+
+
+def test_breaks():
+    from jarvis.screentime import break_due
+
+    assert [break_due(m * 60, 3600, told) for m, told in ((59, 0), (60, 0), (61, 1), (125, 1), (300, 0))] == [0, 1, 0, 2, 5]
+    assert break_due(9999, 0, 0) == 0
+
+
+def test_quiz_on_notes(monkeypatch, tmp_path):
+    from jarvis import documents, party, quiz
+
+    notes = tmp_path / "history notes.txt"
+    notes.write_text("The Titanic sank in 1912. " * 5)
+    monkeypatch.setattr(documents, "find", lambda name: notes if "history" in name else "none")
+    monkeypatch.setattr(quiz.library, "folders", list)
+
+    class Mind:
+        def _chat(self, messages, options=None, format=None):
+            if format is quiz.VERDICT:
+                return {"content": '{"right": %s}' % ("true" if "iceberg" in messages[-1]["content"].split("said:")[1] else "false")}
+            return {"content": '{"questions": [{"question": "When did it sink?", "answer": "1912"}, {"question": "What did it hit", "answer": "a big block of ice"}, {"question": "Who?", "answer": "Smith"}]}'}
+
+    brain = Mind()
+    ask_him = lambda t: experimental.handle_experimental(t, brain).text  # noqa: E731
+    assert "couldn't find" in ask_him("quiz me on biology") and "need my brain" in say("quiz me on my history notes")
+    assert ask_him("Jarvis, quiz me on my history notes") == "A quiz about history notes. Question 1: When did it sink?"
+    answer = lambda t: party.handle_party(t, brain).text  # noqa: E731
+    assert answer("in 1912") == "Correct. Question 2: What did it hit?"
+    assert party.handle_party("open Discord", brain) is None
+    assert answer("an iceberg") == "Correct: a big block of ice. Question 3: Who?"
+    assert answer("no idea") == "It's Smith. That was the last one. You got 2 out of 3." and not party.is_on()

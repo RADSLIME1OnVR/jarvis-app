@@ -81,6 +81,9 @@ PAGES: dict[str, list[Setting]] = {
         Setting("lists", "Lists", "\"Add milk to my shopping list\", \"what's on my to-do list?\""),
         Setting("math", "Math and units", "\"What's 15 percent of 80?\", \"5 miles in kilometers\". Worked out exactly, without the brain."),
         Setting("picks", "Let him pick", "\"Flip a coin\", \"roll two dice\", \"pick pizza or tacos\", \"what should I play?\""),
+        Setting("quiz", "Quiz me on my notes", "\"Quiz me on my history notes\". He reads the document on this PC, asks five questions and checks your answers. Needs the brain."),
+        Setting("break_every", "Remind me to take a break from games", "He speaks up in gaming mode too, but not in focus mode.", "choice", "0", (("0", "Never"), ("30", "Every 30 minutes"), ("60", "Every hour"), ("90", "Every hour and a half"), ("120", "Every 2 hours"))),
+        Setting("screen_time", "Screen time", "\"What's my screen time today?\", \"how long did I use Discord this week?\" He writes down the names of the apps you use, only on this PC, for 30 days.", usual=False),
     ],
     "Privacy": [
         Setting("history", "Write down what he heard and answered", "It stays on this PC, and helps to find problems."),

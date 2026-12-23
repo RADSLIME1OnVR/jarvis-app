@@ -125,6 +125,9 @@ Experimental (new, may still change; each has a switch on the Experimental page)
 - Lists: "Jarvis, add milk and eggs to my shopping list", "what's on my to-do list?", "cross off milk from my shopping list", "clear my shopping list"
 - Math and units: "what's 15 percent of 80?", "12 times 7", "how many ounces in 2 pounds?", "70 fahrenheit in celsius"
 - Let him pick: "flip a coin", "roll two dice", "pick pizza or tacos", "what should I play?" (one of your installed Steam games, rather one you left alone for a while)
+- Study: "quiz me on my history notes" asks five questions from a document in Downloads, Documents or Desktop, or from your library, and checks your answers. It needs the brain, and he can make mistakes.
+- Breaks: pick how long you want to play before he suggests one. Off until you choose a time.
+- Screen time: "what's my screen time today?", "how long did I use Discord this week?" Off until you turn it on. He writes down only the names of the apps, on this PC, and deletes them after 30 days.
 
 Your documents (needs the brain, and stays on your PC):
 

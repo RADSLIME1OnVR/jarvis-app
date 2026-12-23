@@ -2,7 +2,7 @@
 
 import re
 
-from . import lists, maths, picks
+from . import lists, maths, picks, quiz, screentime
 from .apps import load_config, normalize
 from .commands import WAKE, Reply, strip_wake_word
 
@@ -11,6 +11,7 @@ FEATURES = [
     ("lists", True, lists.handle),
     ("math", True, maths.handle),
     ("picks", True, picks.handle),
+    ("screen_time", True, screentime.handle),  # it says itself that it is off
 ]
 
 
@@ -19,10 +20,22 @@ def is_on(name: str, usual: bool = True) -> bool:
     return value is not False if usual else value is True
 
 
-def handle_experimental(text: str) -> Reply | None:
+def handle_experimental(text: str, brain=None) -> Reply | None:
     command = normalize(strip_wake_word(text) or text)
     said = re.sub(r"[\s.!?]+$", "", WAKE.sub("", text.strip(), count=1))
     for name, usual, handle in FEATURES:
-        if (reply := handle(command, said)) and is_on(name, usual):
+        if (name == "screen_time" or is_on(name, usual)) and (reply := handle(command, said)):
             return reply
+    if quiz.START.match(command) and is_on("quiz"):
+        return _with_brain(command, said, brain)
     return None
+
+
+def _with_brain(command: str, said: str, brain) -> Reply | None:
+    from .brain import NoBrain
+
+    try:
+        return quiz.handle(command, said, brain)
+    except NoBrain as error:
+        print(f"The brain didn't work: {error}", flush=True)
+        return Reply("My brain didn't answer. Ask me how my brain is.")

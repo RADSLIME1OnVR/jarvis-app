@@ -124,9 +124,9 @@ def window_titles() -> list[str]:
     return [active_title(), *titles.splitlines()]
 
 
-def ask_kwin(question: str) -> str:
-    """The answer to a bit of JavaScript inside KWin, or "" if there is none."""
-    script = SCRIPTS / "jarvis-title.js"
+def ask_kwin(question: str, called: str = "jarvis-title") -> str:
+    """The answer to a bit of JavaScript inside KWin, or "" if there is none. Two at the same time need different names."""
+    script = SCRIPTS / f"{called}.js"
     try:
         with open_dbus_connection(bus="SESSION") as bus:
             SCRIPTS.mkdir(parents=True, exist_ok=True)
@@ -134,8 +134,8 @@ def ask_kwin(question: str) -> str:
                 f'callDBus("{bus.unique_name}", "/", "org.jarvis.Focus", "Title", String({question}));'
             )
             kwin = DBusAddress("/Scripting", "org.kde.KWin", "org.kde.kwin.Scripting")
-            bus.send_and_get_reply(new_method_call(kwin, "unloadScript", "s", ("jarvis-title",)), timeout=2)
-            bus.send_and_get_reply(new_method_call(kwin, "loadScript", "ss", (str(script), "jarvis-title")), timeout=2)
+            bus.send_and_get_reply(new_method_call(kwin, "unloadScript", "s", (called,)), timeout=2)
+            bus.send_and_get_reply(new_method_call(kwin, "loadScript", "ss", (str(script), called)), timeout=2)
             bus.send(new_method_call(kwin, "start"))
             deadline = time.monotonic() + 1.5
             while (left := deadline - time.monotonic()) > 0:

@@ -22,7 +22,7 @@ from .gamefiles import handle_game_files, press
 from .hearing import names_here, repair
 from .history import note, note_error, recent
 from .memory import Memory, handle_memory, is_memory_question
-from . import ask, briefing, captures, clipboard, clips, diagnostics, documents, endings, experimental, focusing, followup, library, party, plugins, routines, screen, sessions, sight, state, tasks, timers, workspaces
+from . import ask, briefing, captures, clipboard, clips, diagnostics, documents, endings, experimental, focusing, followup, library, party, plugins, routines, screen, screentime, sessions, sight, state, tasks, timers, workspaces
 from .pc import WINDOWS
 from .playlists import handle_playlists
 from .playtime import handle_playtime
@@ -113,7 +113,7 @@ def _respond(text: str, brain, searcher: Callable[..., str | None]) -> Reply:
         return reply
     if reply := routines.handle_routines(text):
         return reply
-    if reply := experimental.handle_experimental(text):
+    if reply := experimental.handle_experimental(text, brain):
         return reply
     if reply := briefing.handle_briefing(text, user_name()):
         return reply
@@ -519,6 +519,10 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         if not timers.bell.stopped:  # after his name, the user wants to say something
             speak(words, True)
 
+    def take_a_break(words: str) -> None:
+        say(words)
+        speak(words, True)
+
     def _switch_for_game(game: str | None) -> None:
         nonlocal automatic
         if game and current is NORMAL:
@@ -535,6 +539,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         state.tell(ready=True, gaming=current is GAMING)
         watch(game_changed, game_closed)
         timers.watch(time_is_up)
+        screentime.watch(take_a_break, installed)
         if focusing.is_on():  # from before a restart
             focusing.hold_notifications()
         atexit.register(lambda: captures.stop() if captures.recording_here else None)
