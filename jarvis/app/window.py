@@ -14,13 +14,13 @@ from PySide6.QtCore import Property, QObject, QProcess, QProcessEnvironment, QTi
 from PySide6.QtGui import QDesktopServices, QGuiApplication, QIcon
 from PySide6.QtQml import QQmlApplicationEngine
 
-from .. import blips, history, mute, routines, state
+from .. import blips, history, mute, plugins, routines, state
 from ..apps import CONFIG, edit_config, load_config, set_setting
 from ..brain import SAVED, saved_model
 from ..memory import ChatMemory, Memory
 from ..personality import CLASSIC
 from ..pc import DATA_HOME, WINDOWS
-from ..process import open_detached
+from ..process import open_detached, open_path
 from ..screen import poses
 from ..themes import THEMES, become, usual_personality
 from ..update import undo_possible, version
@@ -275,6 +275,10 @@ class Bridge(QObject):
     @Slot()
     def openConfig(self) -> None:
         self._try(edit_config)
+
+    @Slot()
+    def openPlugins(self) -> None:
+        self._try(lambda: open_path(str(plugins.make_folder())))
 
     # ---- his own sounds and pictures
 

@@ -49,6 +49,7 @@ PAGES: dict[str, list[Setting]] = {
         Setting("ending", "Say this after every answer", kind="text", usual=""),
     ],
     "Brain": [
+        Setting("library", "Folders he may search", "For questions like \"what do my notes say about castles?\" Put commas between them. For example ~/Documents/Notes.", "list", ()),
         Setting("gentle", "Hold back when the PC is busy", "If something else already uses most of it, he thinks more slowly instead of getting in the way."),
         Setting("graphics_card", "Use the graphics card", "Lets the brain use it. Without it, answers take longer."),
         Setting("graphics_card_in_games", "Use the graphics card in games too", "Quicker answers in gaming mode, but your game may stutter while he thinks.", usual=False),
@@ -58,6 +59,9 @@ PAGES: dict[str, list[Setting]] = {
         Setting("city", "Your city", "For the weather.", "text", ""),
         Setting("state", "Your state or country", "In case other places have the same name.", "text", ""),
         Setting("keep_loaded", "Keep the brain ready for", "Longer means faster answers, but it holds on to memory.", "choice", KEEP_LOADED, (("1m", "1 minute"), ("5m", "5 minutes"), ("10m", "10 minutes"), ("30m", "30 minutes"))),
+    ],
+    "Routines": [
+        Setting("plugins", "Use my own plugins", "Small Python programs that add commands. They can do anything on your PC that you can, so only use ones you wrote or trust.", usual=False),
     ],
     "Games": [
         Setting("automatic", "Turn on gaming mode when a game starts", "Knows Minecraft and games from Steam, Heroic (Epic, GOG, Amazon) and Lutris."),

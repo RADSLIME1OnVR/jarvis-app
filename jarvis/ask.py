@@ -33,6 +33,12 @@ def forget() -> None:
     _waiting = None
 
 
+def wait_longer(seconds: float) -> None:
+    """The user is still reading."""
+    if _waiting:
+        _waiting.until = time.monotonic() + seconds
+
+
 def is_waiting() -> bool:
     return _waiting is not None and time.monotonic() < _waiting.until
 

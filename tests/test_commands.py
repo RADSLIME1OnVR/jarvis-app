@@ -222,7 +222,7 @@ def test_starter_config_is_valid_and_never_overwritten(tmp_path, monkeypatch):
     monkeypatch.setattr(apps_module, "open_detached", lambda command: None)
     config = tmp_path / "jarvis" / "config.toml"
     apps_module.edit_config(config)
-    assert apps_module.load_config(config) == {"voice": {}, "brain": {}, "games": {}, "aliases": {}, "playlists": {}, "routines": {}, "when_playing": {}, "game_commands": {}, "screen": {}}
+    assert apps_module.load_config(config) == {"voice": {}, "brain": {}, "games": {}, "aliases": {}, "playlists": {}, "routines": {}, "when_playing": {}, "extras": {}, "game_commands": {}, "screen": {}}
     config.write_text("[voice]\nvolume = 1\n")
     apps_module.edit_config(config)
     assert apps_module.load_config(config)["voice"] == {"volume": 1}

@@ -22,7 +22,7 @@ from .gamefiles import handle_game_files, press
 from .hearing import names_here, repair
 from .history import note, note_error, recent
 from .memory import Memory, handle_memory, is_memory_question
-from . import ask, captures, clipboard, clips, diagnostics, documents, followup, routines, screen, sessions, sight, state, workspaces
+from . import ask, captures, clipboard, clips, diagnostics, documents, followup, library, plugins, routines, screen, sessions, sight, state, tasks, workspaces
 from .pc import WINDOWS
 from .playlists import handle_playlists
 from .playtime import handle_playtime
@@ -96,6 +96,8 @@ def respond(text: str, brain, browser: bool = True) -> Reply:
     return replace(reply, chat=True, important=True) if answered else reply
 
 
+step_by_step: Callable[[str], Reply] | None = None  # how a running Jarvis does one step of a plan, modes included
+
 OPEN_CONFIG = re.compile(
     r"(?:please )?(?:open|show|edit|change)(?: me)?(?: up)? (?:(?:(?:the|my|your|jarvis'?s?|tenna'?s?|ultron'?s?) )?config(?:uration)?(?: file)?|(?:your|jarvis'?s?|tenna'?s?|ultron'?s?) settings(?: file)?)(?: please)?[.!?]*",
     re.IGNORECASE,
@@ -104,6 +106,13 @@ OPEN_CONFIG = re.compile(
 
 def _respond(text: str, brain, searcher: Callable[..., str | None]) -> Reply:
     if reply := routines.handle_routines(text):
+        return reply
+    waiting = ask.is_waiting() and ask.is_answer(strip_wake_word(text))
+    if not waiting and (reply := plugins.handle_plugins(text, lambda step: _respond(step, brain, searcher))):
+        return reply
+    if reply := tasks.handle_tasks(text, brain, installed, step_by_step or (lambda step: _respond(step, brain, searcher))):
+        return reply
+    if reply := library.handle_library(text, brain):
         return reply
     if reply := handle_playlists(text):
         return reply
@@ -458,6 +467,8 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         with busy:
             return routines.run(steps, do_step)
 
+    global step_by_step
+    step_by_step = do_step
     busy = threading.Lock()  # a game can start while the user is asking for something
     playing = ""
 
@@ -495,7 +506,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         command = strip_wake_word(text)
         return bool(
             is_where_question(command) or is_brain_check(text) or is_memory_question(text) or is_clip(text) or is_goodbye(text) or is_shut_down(text)
-            or clipboard.is_short(command) or workspaces.is_about(command) or clips.is_about(command) or press(command) or diagnostics.is_about(command) or followup.is_result(command) or followup.is_full_screen(command)
+            or clipboard.is_short(command) or workspaces.is_about(command) or plugins.is_about(command) or tasks.is_about(command) or library.is_about(command) or clips.is_about(command) or press(command) or diagnostics.is_about(command) or followup.is_result(command) or followup.is_full_screen(command)
             or requested_mode(text) or screen.requested(text) is not None or screen.requested_theme(text) or requested_voice(command) or wanted_personality(text)
         )  # fmt: skip
 
@@ -548,7 +559,8 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         refresh()
         state.tell(mode="thinking", heard=said, reply="")
         panel.heard(said)
-        if not ask.is_answer(strip_wake_word(text) or normalize(text)):
+        said_to_him = strip_wake_word(text) or normalize(text)
+        if not ask.is_answer(said_to_him) and not tasks.SHOW.match(said_to_him):
             ask.forget()  # a "yes" to something else must never shut down the PC
         if is_goodbye(text) and not ask.is_waiting():  # a "no" is an answer then
             print("OK.", flush=True)
@@ -711,7 +723,9 @@ def main(mode: str = "") -> None:
             answer = (routines.run(routine[1], do_step) if routine else respond(text, brain)).text
             if ask.is_waiting() and sys.stdin.isatty():
                 print(answer, flush=True)
-                answer = ask.answer(normalize(input("> ")) or "no")
+                while tasks.SHOW.match(said := normalize(input("> "))):
+                    print(respond(said, brain).text, flush=True)
+                answer = ask.answer(said or "no")
                 answer = answer().text if answer else "OK, I won't."
             elif re.search(r"shut down|restart", answer):
                 answer = answer.replace("Say yes or no.", f"If so, type: yes, {'shut down' if 'shut down' in answer else 'restart'} the PC.")

@@ -1,6 +1,6 @@
 import pytest
 
-from jarvis import games, history, memory, sessions
+from jarvis import ask, games, history, library, memory, plugins, sessions, tasks
 from jarvis.brain import Brain
 from jarvis.screen import poses
 
@@ -14,4 +14,9 @@ def own_files(monkeypatch, tmp_path):
     monkeypatch.setattr(poses, "FOLDER", tmp_path / "tenna")
     monkeypatch.setattr(sessions, "FILE", tmp_path / "sessions.jsonl")
     monkeypatch.setattr(games, "_now", None)
+    monkeypatch.setattr(library, "FILE", tmp_path / "library.sqlite")
+    monkeypatch.setattr(tasks, "JOURNAL", tmp_path / "last-tidy.json")
+    monkeypatch.setattr(tasks, "PLAN", tmp_path / "plan.txt")
+    monkeypatch.setattr(plugins, "FOLDER", tmp_path / "plugins")
+    ask.forget()
     monkeypatch.setattr(Brain, "_options", lambda self: self.options)  # tests don't depend on how busy this PC is

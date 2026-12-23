@@ -171,6 +171,10 @@ STARTER_CONFIG = GUIDE + """
 [game_commands]
 # "Terraria: heal me" = ["press H"]   # the game, then what you say in it = the commands to do
 
+[extras]
+# library = ["~/Documents/Notes"]   # folders he may search when you ask what your notes say
+# plugins = true           # use the Python files in the plugins folder next to this file; they can do anything you can
+
 [aliases]
 # "music" = "spotify"      # what you say = the app to open
 
@@ -254,7 +258,7 @@ def set_setting(name: str, words: str, config: Path = CONFIG) -> str:
         raise RuntimeError(f'There is no setting called "{name}". You can set: {", ".join(homes)}.')
     if re.fullmatch(r"true|false|\d+(?:\.\d+)?", words) and name not in WORDS:
         value = words
-    elif name in ("words", "ignore"):
+    elif name in ("words", "ignore", "library"):
         value = json.dumps([w.strip() for w in words.split(",") if w.strip()], ensure_ascii=False)
     else:
         value = json.dumps(words, ensure_ascii=False).replace("\x7f", "")
@@ -282,7 +286,7 @@ def tidy(settings: dict) -> tuple[dict, list[str]]:
     """Put settings that are in the wrong section where they belong. Also returns the ones nobody knows."""
     homes = {name: section for section, lines in starter_lines().items() for name in lines}
     tidied = {k: dict(v) for k, v in settings.items() if isinstance(v, dict)}
-    unknown = [k for k in tidied if k not in ("voice", "brain", "games", "screen", *FREE_SECTIONS)]
+    unknown = [k for k in tidied if k not in ("voice", "brain", "games", "screen", "extras", *FREE_SECTIONS)]
     places = [(None, {k: v for k, v in settings.items() if not isinstance(v, dict)}), *((k, dict(v)) for k, v in tidied.items())]
     for place, entries in places:
         if place in ("playlists", "routines", "when_playing", "game_commands"):

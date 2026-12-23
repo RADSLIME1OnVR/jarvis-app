@@ -101,6 +101,17 @@ Your documents (needs the brain, and stays on your PC):
 - "What does my homework say about the poster?", then "what does it say about the due date?"
 - He looks in Downloads, Documents and Desktop, or the folder you name. He reads PDF, Word, OpenDocument, PowerPoint, text and web pages. He can't read a PDF that only has pictures of pages. He only reads, and changes nothing.
 
+Your notes and other folders of files (stays on your PC):
+
+- "Jarvis, add my school folder to your library", then "what do my notes say about castles?" or "according to my notes, when did the war start?"
+- He says which files he looked in. He only knows the folders you add, reads new and changed files when you ask, and never changes them. "What's in your library?" lists them, and "remove school from your library" makes him forget them. They are also on the Brain page.
+- Check anything important in the file itself, because the brain can get things wrong.
+
+Bigger jobs. He shows the plan first and does nothing until you say yes:
+
+- "Jarvis, organize my desktop" (or downloads, or any folder) puts loose pictures, videos, music, documents and archives into folders there. Shortcuts, programs and folders stay. He never deletes or overwrites anything. "Show me the list" opens the whole plan, and "put the files back" undoes it for a week.
+- "Jarvis, make a plan to record a video" lets the brain pick steps out of a fixed list: opening and closing apps, volume, searches, websites, folders, screenshots, recordings and workspaces. It can't send messages, type, delete, install or shut down anything.
+
 Workspaces, which are the apps you have open and where their windows are:
 
 - "Jarvis, save my workspace as editing"
@@ -321,6 +332,26 @@ You can also have things happen by themselves when a game starts or closes:
 - "Jarvis, when I play Terraria, set the volume to 40 and open Spotify"
 - "Jarvis, when I close Terraria, set the volume to 70"
 - "Jarvis, delete the Terraria settings"
+
+## Plugins
+
+You can teach him new commands with small Python files. They are off until you turn them on on the Routines page.
+
+1. Click "Open the plugins folder", or say "Jarvis, open my plugins". It has an `example.py` to start from.
+2. Write a function with the words to listen for above it. What it returns is what he answers.
+
+```python
+import random
+from jarvis.plugins import command, do
+
+@command("roll (?:a|the) dice")
+def roll():
+    return f"You rolled a {random.randint(1, 6)}."
+```
+
+`(?P<name>.+)` in the words becomes the argument `name`, and `do("open spotify")` gives him any other command. He notices when you save. "What plugins do I have?" lists them, and mistakes are in `jarvis history`.
+
+**A plugin can do anything on your PC that you can. Only use ones you wrote yourself or fully understand.**
 
 ## Messages on Discord
 
