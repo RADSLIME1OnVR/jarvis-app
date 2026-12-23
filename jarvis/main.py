@@ -22,7 +22,7 @@ from .gamefiles import handle_game_files, press
 from .hearing import names_here, repair
 from .history import note, note_error, recent
 from .memory import Memory, handle_memory, is_memory_question
-from . import ask, captures, clipboard, clips, diagnostics, documents, followup, library, plugins, routines, screen, sessions, sight, state, tasks, workspaces
+from . import ask, captures, clipboard, clips, diagnostics, documents, followup, library, plugins, routines, screen, sessions, sight, state, tasks, timers, workspaces
 from .pc import WINDOWS
 from .playlists import handle_playlists
 from .playtime import handle_playtime
@@ -105,6 +105,8 @@ OPEN_CONFIG = re.compile(
 
 
 def _respond(text: str, brain, searcher: Callable[..., str | None]) -> Reply:
+    if reply := timers.handle_timers(text):
+        return reply
     if reply := routines.handle_routines(text):
         return reply
     waiting = ask.is_waiting() and ask.is_answer(strip_wake_word(text))
@@ -484,6 +486,19 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         if summary := sessions.closed(game, seconds):
             say(summary)
 
+    def time_is_up(kind: str, words: str) -> None:
+        """Rings in gaming mode too. A timer rings for about five seconds, an alarm for half a minute."""
+        try:
+            timers.bell.ring(settings["volume"], {"timer": 3, "reminder": 1}.get(kind, 20))
+        except OSError as error:  # without a sound the words still come
+            note_error("ringing", error)
+        say(words)
+        end = time.monotonic() + (32 if kind == "alarm" else 6)
+        while timers.bell.ringing() and time.monotonic() < end:
+            time.sleep(0.1)
+        if not timers.bell.stopped:  # after his name, the user wants to say something
+            speak(words, True)
+
     def _switch_for_game(game: str | None) -> None:
         nonlocal automatic
         if game and current is NORMAL:
@@ -499,6 +514,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         state.begin()
         state.tell(ready=True, gaming=current is GAMING)
         watch(game_changed, game_closed)
+        timers.watch(time_is_up)
         atexit.register(lambda: captures.stop() if captures.recording_here else None)
 
     def simple(text: str) -> bool:
@@ -506,7 +522,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         command = strip_wake_word(text)
         return bool(
             is_where_question(command) or is_brain_check(text) or is_memory_question(text) or is_clip(text) or is_goodbye(text) or is_shut_down(text)
-            or clipboard.is_short(command) or workspaces.is_about(command) or plugins.is_about(command) or tasks.is_about(command) or library.is_about(command) or clips.is_about(command) or press(command) or diagnostics.is_about(command) or followup.is_result(command) or followup.is_full_screen(command)
+            or clipboard.is_short(command) or workspaces.is_about(command) or timers.is_complete(command) or plugins.is_about(command) or tasks.is_about(command) or library.is_about(command) or clips.is_about(command) or press(command) or diagnostics.is_about(command) or followup.is_result(command) or followup.is_full_screen(command)
             or requested_mode(text) or screen.requested(text) is not None or screen.requested_theme(text) or requested_voice(command) or wanted_personality(text)
         )  # fmt: skip
 
@@ -514,7 +530,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         apps, aliases = installed(), load_aliases()
         command = strip_wake_word(text)
         return bool(
-            routines.find_routine(text) or routines.is_making(text) or control(command, apps, aliases) or split_steps(text) or simple(text) or clipboard.is_about(command) or documents.is_about(command)
+            timers.is_about(command) or routines.find_routine(text) or routines.is_making(text) or control(command, apps, aliases) or split_steps(text) or simple(text) or clipboard.is_about(command) or documents.is_about(command)
             or play_request(command, apps, aliases) or search_request(command) or OPEN.search(command) or HELLO.match(command)
         )  # fmt: skip
 
@@ -544,6 +560,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
 
     def on_wake() -> None:
         speak.hush()  # saying his name interrupts him
+        timers.bell.stop()
         print("Listening...", flush=True)
         state.tell(mode="listening", heard="")
         panel.listening()

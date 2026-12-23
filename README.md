@@ -95,6 +95,14 @@ What you copied:
 
 He only looks at what you copied when you ask, and leaves it out of his history.
 
+Timers, alarms and reminders:
+
+- "Jarvis, set a timer for 10 minutes", "set a pizza timer for 12 minutes", "add 5 minutes to the pizza timer"
+- "Wake me up at 7", "set an alarm every weekday at 6:30 AM"
+- "Remind me in 20 minutes to check the oven", "remind me to call Robin tomorrow at 5 PM"
+- "How much time is left?", "what alarms do I have?", "cancel the pizza timer", "cancel all alarms"
+- Say his name to stop the ringing. It also rings in gaming mode. They survive a restart, but only ring while Jarvis is on and the PC is awake. If he was off, he tells you as soon as he is back. Don't use him as your only alarm for something important.
+
 Your documents (needs the brain, and stays on your PC):
 
 - "Jarvis, summarize my history essay", "summarize the latest PDF in my downloads", "read the document homework"
