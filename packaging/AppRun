@@ -1,0 +1,12 @@
+#!/bin/sh
+# Opened as an app, this shows the window. As the command "jarvis" in a terminal, it listens, like it always did.
+here=$(dirname "$(readlink -f "$0")")
+[ -n "$APPIMAGE" ] && export JARVIS_APPIMAGE="$APPIMAGE"
+name=$(basename "${ARGV0:-app}")
+unset APPIMAGE APPDIR ARGV0 OWD   # programs that Jarvis opens may be AppImages too
+case "$name" in
+    gamingjarvis) set -- gaming "$@" ;;
+    jarvis) ;;
+    *) [ $# -eq 0 ] && set -- app ;;
+esac
+exec "$here/python/bin/python3.11" -I "$here/code/jarvis-boot.py" "$@"

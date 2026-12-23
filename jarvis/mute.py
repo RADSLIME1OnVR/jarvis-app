@@ -1,0 +1,55 @@
+"""Talk to the Jarvis that is already running: mute it, or switch its mode."""
+
+import os
+import signal
+import sys
+from collections.abc import Callable
+from pathlib import Path
+
+from .pc import RUNTIME, WINDOWS
+
+RUNNING = RUNTIME / "jarvis.pid"
+WANTED_MODE = RUNNING.with_name("jarvis.mode")
+
+
+def take_requests(toggle_mute: Callable[[], None], set_mode: Callable[[str], None]) -> None:
+    """Let other `jarvis` commands reach this one."""
+    signal.signal(signal.SIGUSR1, lambda *_: toggle_mute())
+    signal.signal(signal.SIGUSR2, lambda *_: set_mode(WANTED_MODE.read_text()))
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))  # so that everything is closed properly
+    RUNNING.write_text(str(os.getpid()))
+
+
+def alive(pid: int) -> bool:
+    """Whether this is a running Jarvis. The number may belong to another program by now."""
+    return b"jarvis" in Path(f"/proc/{pid}/cmdline").read_bytes()
+
+
+def _send(number: int) -> bool:
+    try:
+        pid = int(RUNNING.read_text())
+        if pid == os.getpid() or not alive(pid):  # the signal would close any other program
+            return False
+        os.kill(pid, number)
+    except (OSError, ValueError):
+        return False
+    return True
+
+
+def press_mute() -> str:
+    return "Done." if _send(signal.SIGUSR1) else "Jarvis isn't running."
+
+
+def stop_running() -> bool:
+    """Close the running Jarvis."""
+    return _send(signal.SIGTERM)
+
+
+def switch_running(mode: str) -> bool:
+    """Switch the running Jarvis to this mode. False if none is running."""
+    WANTED_MODE.write_text(mode)
+    return _send(signal.SIGUSR2)
+
+
+if WINDOWS:
+    from .windows.requests import alive, press_mute, stop_running, switch_running, take_requests  # noqa: F811

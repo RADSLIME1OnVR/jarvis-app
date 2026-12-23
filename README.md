@@ -1,0 +1,368 @@
+# Jarvis
+
+Say **"Jarvis, open Vesktop"** and Vesktop opens. It runs on your own PC, is free to use, and doesn't send your voice anywhere.
+
+## The app
+
+Save `Jarvis-x86_64.AppImage` in your Downloads folder, then allow it to run and open it:
+
+```sh
+chmod +x ~/Downloads/Jarvis-x86_64.AppImage
+~/Downloads/Jarvis-x86_64.AppImage
+```
+
+Click **Add** on the home page to put him in the app menu. That copies the app to `~/Applications`, so the download can go. In a terminal, `jarvis` then starts the app's version too.
+
+- **Turn on** makes him listen. Close the window whenever you like, because he keeps listening. Open it again to turn him off.
+- Every setting is in the window, so nobody has to open the config file. If you want to anyway, click **Config file...** at the bottom left, or say "Jarvis, open your config". Changes work from your next command.
+- **Updates** gets the newest version. It downloads it from this project's public page, so it needs no Git and no account. Your settings stay, and there is a button to go back.
+- **Start listening when I log in** is on the home page.
+
+Settings, memory and downloaded voices are the same ones the terminal version uses. To open the window from a copy made with git, run `jarvis app`.
+
+To build the AppImage yourself: `packaging/build.sh <empty folder>` (needs `squashfs-tools`). Raise `engine` in `pyproject.toml` when a library changes, because then everybody needs a new AppImage instead of the small update.
+
+## Install (CachyOS)
+
+```
+sudo pacman -S --needed git
+git clone https://github.com/RADSLIME1OnVR/jarvis-app ~/jarvis
+bash ~/jarvis/install.sh
+```
+
+The installer may ask for your password so pacman can add missing tools.
+
+## Windows
+
+Run `Jarvis-Setup.exe`. It installs him for your account only, puts **Jarvis** in the Start menu, and doesn't need an administrator. Windows may say "Windows protected your PC", because the installer isn't signed: click **More info**, then **Run anyway**.
+
+Then click **Set everything up**. That one button gets his speech models, installs Ollama from its own site without any questions, and downloads a brain that fits the PC. He turns on by himself when it's done. It is up to 6 GB of downloads and needs up to 12 GB of free space.
+
+The setup looks at the graphics card (NVIDIA, AMD or another), the memory and the processor. A PC with a big enough card gets the 4B brain, others get the 2B one, and a very small PC gets none. If the bigger brain turns out slow, it is swapped for the smaller one. Afterwards the home page asks how he should act. You can change that later on the **Personality** page.
+
+The rest of the window works the same as on Linux. A few things differ:
+
+- "Discord" opens Discord itself instead of Vesktop. Muting and deafening use Discord's own shortcuts (Ctrl+Shift+M and Ctrl+Shift+D).
+- Recordings use the Xbox Game Bar, so it has to be on in Windows' settings.
+- Settings are in `%APPDATA%\jarvis\config.toml`. The files in the app's own folder are replaced by every update.
+- When an update needs new libraries, he tells you to get a new `Jarvis-Setup.exe`. Open it over the old one: settings, memory and the brain stay.
+
+The Windows version is new. Installing and the setup work on a real PC, but volume, music controls, notifications and apps from the Microsoft Store are barely tested.
+
+To build the installer on Linux: `packaging/build-windows.sh <empty folder>` (needs `nsis` and `mingw-w64`).
+
+## Use
+
+| Run this | What it does |
+| --- | --- |
+| `jarvis` | Listens for "Jarvis" or "Hey Jarvis". Press Ctrl+C to stop. |
+| `jarvis do "open vesktop"` | Does a typed command, without the microphone. |
+| `jarvis apps` | Lists the apps it can open. |
+| `jarvis mute` | Mutes or unmutes the running Jarvis. |
+| `jarvis config` | Opens the settings in your text editor. |
+| `jarvis update` | Gets the newest version from GitHub. |
+
+You can open two apps at once: "Hey Jarvis, open Discord and Steam". On KDE Plasma, Jarvis switches to an app that is already open. Say "open a new Firefox" to get another window.
+
+Search and play:
+
+- "Jarvis, search YouTube for castle builds" (also Google, Twitch, Reddit, Wikipedia, Amazon, GitHub, Modrinth, CurseForge and Steam)
+- "Jarvis, search for the Zorchard group chat on Discord" jumps to that chat
+- "Jarvis, open Spotify and play Just Monika by Random Encounters"
+- In other apps, Jarvis presses Ctrl+F and types the words
+
+Games and websites:
+
+- "Jarvis, open Terraria" starts any installed Steam game by name
+- "Jarvis, open Firefox and go to YouTube", or "go to speedrun dot com"
+- "Jarvis, search for creeper farm designs" searches the web in your browser
+
+Folders:
+
+- "Jarvis, open my downloads" or "open the clips folder"
+- "Jarvis, create a folder called clips in videos" (on your desktop if you don't say where)
+
+Several steps in one sentence:
+
+- "Jarvis, open Discord, go to the group chat Zorchard and type W Oscar and send it"
+- "Jarvis, open Steam and then create a folder called mods"
+
+Before Jarvis sends a message in a chat it went to, it checks that the window title names that chat. If not, it types the message but leaves sending to you.
+
+"Jarvis, shut down" closes Jarvis (not your PC). "Jarvis, kill yourself" does the same.
+
+Jarvis can also type into the window you are using (KDE Plasma 6.8 or newer):
+
+- "Hey Jarvis, type hello everyone"
+- "Hey Jarvis, type good game and press enter"
+- "Hey Jarvis, press enter"
+
+It only presses Enter when you ask. Check which window is active first, because pressing Enter in a terminal runs the command.
+
+For a reminder of what it can do, ask "Hey Jarvis, what can you do?"
+
+The first start downloads about 800 MB of speech models. After that it works offline.
+
+## The brain (optional)
+
+```
+jarvis brain
+```
+
+This sets up a free AI model that runs on your PC through [Ollama](https://ollama.com). It checks your graphics card, picks a model that fits, and asks before downloading it. After that you can use your own words:
+
+- "Hey Jarvis, I want to listen to music"
+- "Hey Jarvis, what's a good name for a cat?"
+- "Hey Jarvis, type a birthday message for my friend"
+
+Simple commands such as "open Vesktop" still work instantly without it. The model uses about 4 GB of graphics memory while you talk to it and frees it after one quiet minute. It looks up news, facts and the weather online, and it can still get things wrong. Only the search words or the city are sent, to a search engine or [Open-Meteo](https://open-meteo.com). Text from web pages can never make Jarvis open or type anything. It only presses Enter if you say "enter", "send" or "submit".
+
+After Jarvis answers a question, it keeps listening for six seconds, so you can reply without saying "Jarvis". Say "that's all" or stay quiet to end the conversation.
+
+Jarvis can also look at your screen: "Jarvis, what's on my screen?" To have him look for sure, start with **analyze**: "Jarvis, analyze, which of these should I pick?" or only "Jarvis, analyze". It takes one screenshot when you ask, looks at it on your PC, and deletes it straight away.
+
+To change how it works, add any of these to `~/.config/jarvis/config.toml`. Jarvis uses it from your next command:
+
+```toml
+[brain]
+city = "London"          # for "what's the weather?"
+state = "England"        # or the country, if more than one place has that name
+internet = false         # never go online
+sight = false            # never look at the screen
+keep_loaded = "10m"      # how long the brain stays loaded; "10m" answers faster but uses more
+graphics_card = false    # leave the graphics card alone; answers take longer
+graphics_card_in_games = true   # use it in gaming mode too: quicker answers, but games may stutter while he thinks
+```
+
+`jarvis brain off` turns the brain off.
+
+To see if it works, ask "Jarvis, how is your brain?" He gives it a quick test and says how it went.
+
+## Modes
+
+There are two: `jarvis` for normal use, and `gamingjarvis` for the lowest use while you play.
+
+| | `jarvis` | `gamingjarvis` |
+| --- | --- | --- |
+| Brain in graphics memory | about 4 GB, for one quiet minute | none; it runs on the processor, with at most 4 threads |
+| Web searches | open in your browser | he looks it up and says the answer; the browser stays closed |
+| Speaking | greets you and says what he does | only answers questions; the rest is a small popup |
+| Reply without saying "Jarvis" | yes, for six seconds | no, so teammates aren't mistaken for you |
+| Listening | most sensitive | checks less while you talk to others |
+
+Gaming mode turns on by itself when a game starts, and off when it closes. He knows games from Steam, from Epic, GOG and Amazon when Heroic runs them, from Lutris, and Minecraft. Bongo Cat doesn't count. You can also switch by starting the other command, or by saying "Jarvis, gaming mode" or "Jarvis, normal mode". If you switch yourself, Jarvis leaves it that way until the next game starts.
+
+To ignore more games or turn the automatic switch off, run `jarvis config`:
+
+```toml
+[games]
+ignore = ["Wallpaper Engine"]
+automatic = false
+```
+
+In both modes, Jarvis runs on the processor's efficiency cores if it has them, which leaves the fast cores to games. If the brain has to run on the processor, it uses at most a third of it.
+
+## Settings
+
+Change one with `jarvis set`, for example:
+
+```
+jarvis set name Tony
+jarvis set city London
+jarvis set state England
+jarvis set volume 0.2
+```
+
+`jarvis config` opens the file with all of them. In the file, a line only counts once you remove the `#` in front of it. Jarvis uses changes from your next command, without a restart. When he starts, he shows which personality is on and points out settings that do nothing.
+
+## Personality
+
+- **classic**: polite and calm with a little dry wit, like the film. This is the normal one.
+- **funny**: jokes and light teasing.
+- **serious**: short answers and nothing else.
+- **unhinged**: dramatic, chaotic and full of roasts.
+- **tenna**: a loud, corny TV show host.
+
+Each theme remembers its own personality. Tenna acts like Tenna and Jarvis acts like Jarvis, until you pick something else for one of them.
+
+Say "Jarvis, be funny", "be serious" or "be unhinged" to change the one of the theme that is on. He keeps it, also after a restart. "Be yourself" brings back the usual one. A description of your own is never replaced this way, so then he only plays the other one until you close him. In a terminal it is `jarvis set personality funny`, or `tenna_personality` for Tenna. You can also describe your own:
+
+```toml
+[voice]
+personality = "a tired pirate who secretly loves his job"
+tenna_personality = "a tired quiz show host"
+```
+
+The personality changes how Jarvis talks, never what he does. Every personality, your own included, is told to keep it clean. Your own description needs [the brain](#the-brain-optional).
+
+## Memory
+
+- "Remember that my favorite game is Terraria"
+- "What do you remember?"
+- "What have we talked about?", "forget this chat"
+- "Forget my favorite game", "forget that", or "forget everything"
+
+To see everything he knows about you, run `jarvis context`. To remove one thing, run `jarvis context forget 2` with its number from that list.
+
+With the brain set up, Jarvis also learns from chats. When you mention something lasting about yourself, he saves it about twenty seconds later and shows a small popup. He doesn't do this in gaming mode, and he skips passwords, addresses and other private things. To turn learning off: `jarvis set learn false`
+
+He keeps up to 80 facts in `~/.config/jarvis/memory.json`, on your PC only. When he looks something up online, the search words he picks can be based on them.
+
+## Your own instructions
+
+Tell Jarvis what to know about you and how to answer:
+
+```
+jarvis set instructions "I mostly play Minecraft. Keep answers short. Call me boss."
+```
+
+To make him say something after every single answer, set an ending. It doesn't depend on the brain, so it also comes after things like typing. He leaves it out for Spotify, so he doesn't talk over your music.
+
+```
+jarvis set ending "At your service."
+```
+
+You can also write your instructions in the file that `jarvis config` opens, under `[brain]`. For several lines, put three quotes around them. Only the brain reads them, so quick commands such as "open Discord" don't change.
+
+## Where am I in Discord?
+
+Ask "Jarvis, what channel am I in?", "what server is this?" or "who am I talking to?" He reads it from the title of Discord's window, so he only knows the chat that is open.
+
+## His animated screen
+
+Say **"Jarvis, turn on your screen"** for an animated panel that shows when he is listening, what he heard and what he answers. "Turn off your screen" hides it again. He remembers your choice.
+
+- It only appears while something is happening, and clicks go straight through it.
+- It replaces his normal popups while it is on.
+- In gaming mode it closes completely, so it doesn't use anything. To keep it in games: `jarvis set animated_in_games true`
+- To move it: `jarvis set place "top right"` (or top, top left, bottom, bottom left, bottom right).
+
+### His themes
+
+Say **"Jarvis, change into Tenna"** or **"Jarvis, change into Jarvis"** to switch themes. A theme changes everything about him, and he remembers it.
+
+| | Tenna | Jarvis |
+| --- | --- | --- |
+| Wake word | "Tenna" or "Hey Tenna" ("Jarvis" still works too) | "Jarvis" or "Hey Jarvis" |
+| Look | a TV show host from Deltarune, with the text box of the game | an Iron Man style reactor |
+| Voice | talking sounds, and you read the answers | words |
+| Personality | a loud, corny showman | a polite butler |
+
+You can also run `jarvis set theme jarvis`.
+
+In the Tenna theme he talks in sounds instead of words, and you read his answers (see [His voice](#his-voice)). To use your own, run `jarvis blips ~/Downloads/talking.mp3` (WAV, OGG, MP3, FLAC or Opus). A recording with many sounds in a row is cut into separate ones, so they fit answers of any length. `jarvis blips off` goes back to the built-in sounds. To turn the sounds off: `jarvis set blips false`
+
+Without pictures of his own, he is the drawing made for this project. To use other pictures, put PNG files with a see-through background in a zip file. Then click **Pick pictures...** on the **Look** page, or run `jarvis sprites ~/Downloads/pictures.zip`. Their names decide when they show: `listening.png`, `thinking.png`, and `talking-1.png`, `talking-2.png` and so on, which take turns. `jarvis sprites off` goes back to the usual ones.
+
+The host and the text box are original drawings made for this project. The letters are the free font VT323. Deltarune and Tenna belong to Toby Fox. This is a fan tribute and contains nothing from the game.
+
+It uses Qt, which comes with KDE Plasma. If something is missing, run `sudo pacman -S --needed qt6-declarative layer-shell-qt`.
+
+## His voice
+
+Ask "Jarvis, what voices do you have?" and then "change your voice to Ryan". The choices are blips, alan, northern, ryan, joe, norman, amy, alba, jenny and host.
+
+Blips is the usual one: while his Tenna screen is on, he only makes talking sounds and you read his answers. When you can't read them there, such as in gaming mode, with the Jarvis theme or with the screen off, he uses the alan voice. For words all the time, say "change your voice to Alan". To go back, say "talk like Tenna".
+
+ "Talk like a game show host" picks the last one, which suits the Tenna theme. A new voice is downloaded the first time, which can take a minute. After that it works without internet.
+
+## Routines
+
+Say **"Jarvis, get me ready to play"** and he turns on gaming mode and opens Spotify, Discord and Minecraft. Change it, or make your own, by voice:
+
+- "Jarvis, when I say get me ready to play, open Spotify, open Discord, open Terraria and turn on gaming mode"
+- "Jarvis, when I say good night, pause the music and close Discord"
+- "Jarvis, what routines do I have?" and "Jarvis, delete the good night routine"
+
+Each step is a command you could also say by itself. You can edit them under `[routines]` in `jarvis config`.
+
+You can also have things happen by themselves when a game starts or closes:
+
+- "Jarvis, when I play Terraria, set the volume to 40 and open Spotify"
+- "Jarvis, when I close Terraria, set the volume to 70"
+- "Jarvis, delete the Terraria settings"
+
+## Messages on Discord
+
+- "Say goodbye to Alex", "tell Alex I'm on my way", "message Alex saying good game"
+- "Go to Alex and say hello" sends it too. "Go to Alex and type hello" only types it, unless you add "and send it"
+
+Before he sends anything, he checks that the title of Discord's window has the name you said. If it doesn't, he types the message but leaves the sending to you: check the chat, then say "Jarvis, press enter".
+
+## Mute and deafen on Discord
+
+- "Mute me on Discord", "mute my mic", "unmute me"
+- "Deafen me", "undeafen me"
+
+This presses Discord's own buttons without leaving your game. It needs Vesktop 1.7 or newer. Vesktop doesn't tell Jarvis whether you are muted, so both "mute me" and "unmute me" press the same button. If you were already muted, "mute me" unmutes you. Listen for Discord's sound, or look at the button when it matters.
+
+This is not the mute key further down, which stops Jarvis himself from listening. "Mute the sound" turns off your PC's sound.
+
+## Volume, music and windows
+
+- "Volume up", "turn the volume down by 20", "set the volume to 40", "mute the sound", "unmute the sound"
+- "Pause the music", "resume the music", "skip this song", "previous song"
+- "Close Discord", "minimize this window", "maximize Firefox", "move Discord to the left", "fullscreen this"
+- "Next desktop", "previous desktop", "show the desktop"
+
+Say "Jarvis, stop" to interrupt him while he is talking.
+
+## When something goes wrong
+
+- `jarvis history` shows the last things he heard and answered, and any errors. It stays on your PC, in `~/.local/state/jarvis/history.log`, and includes the words you dictate. To turn it off: `jarvis set history false`
+- `jarvis update --undo` goes back to the version from before the last update. If a new version can't start at all, that happens by itself.
+
+## Screenshots, recordings and playtime
+
+- "Take a screenshot", "screenshot this window", "open my screenshots". They go to `Pictures/Screenshots`, in a folder for the game you are playing.
+- "Start recording", "start recording with my mic", "stop recording", "open my recordings". They go to `Videos/Recordings`. This records your whole screen and your PC's sound, and needs one more program: `sudo pacman -S gpu-screen-recorder`. Closing Jarvis also stops and saves a recording.
+- "How long have I played Terraria?", "what's my most played game?", "what have I played lately?" The times come from Steam's own files, so they only cover Steam games that are installed.
+- "How long have I been playing?" tells you about the game that is running.
+
+## Clips
+
+Say "Jarvis, clip that" and he presses your clip key, so a clipping program such as Medal saves the last moments. He presses F8, which is Medal's usual key. If yours is different:
+
+```
+jarvis set clip_key Alt+F10
+```
+
+## Is Jarvis slowing my PC down?
+
+Run `jarvis usage` in another terminal while he is running. It measures for ten seconds and lists what Jarvis, his brain, the graphics card and the busiest programs are using. If it says the brain runs on the processor, click **Fix it** on the Brain page of the app, or run `sudo pacman -S --needed ollama-cuda && sudo systemctl restart ollama`.
+
+## A mute key
+
+In KDE, open System Settings > Keyboard > Shortcuts, choose Add New > Command or Script, and enter `/home/YOUR_USERNAME/.local/bin/jarvis mute`. Then give it a key. Press it once to mute Jarvis and again to unmute. While muted, Jarvis doesn't record anything.
+
+## Your own names for apps
+
+Create `~/.config/jarvis/config.toml`. Updates never change this file.
+
+```toml
+[aliases]
+"music" = "spotify"
+"my game" = ["minecraft launcher", "steam"]
+```
+
+With a list, Jarvis opens the first one you have installed. Two are already built in: "Discord" opens Vesktop, and "Minecraft" opens Lunar Client, or Prism Launcher if you don't have Lunar.
+
+Jarvis also finds AppImages in `~/Applications`, `~/AppImages`, `~/.local/bin`, `~/Downloads` and `~/Desktop`, as long as they are allowed to run.
+
+## Talking back
+
+By default Jarvis greets you, tells you what it opens, answers questions and tells you about problems. It stays quiet after typing. To change that, add this to `~/.config/jarvis/config.toml`. Jarvis uses it from your next command:
+
+```toml
+[voice]
+speak = "sometimes"    # "always" also speaks after typing, "never" is silent
+name = "Tony"          # what Jarvis calls you
+volume = 0.35      # from 0 (silent) to 1 (loudest)
+conversation = false     # always wait for "Jarvis"
+robotic = 0.5          # from 0 (natural voice) to 1 (very robotic)
+words = ["Zorchard"]     # unusual names Jarvis should recognize
+```
+
+## For developers
+
+Run the tests with `uv run pytest`.

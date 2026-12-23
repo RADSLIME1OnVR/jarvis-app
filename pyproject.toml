@@ -1,0 +1,44 @@
+[project]
+name = "jarvis"
+version = "1.0.11"
+description = "Say 'Hey Jarvis, open Vesktop' and it opens"
+# openWakeWord needs tflite-runtime, which has no builds for Python 3.12 or newer.
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    "openwakeword==0.6.0",
+    "ddgs==9.16.1",
+    "jeepney==0.9.0",
+    "numpy<2",
+    "onnx-asr[cpu,hub]==0.13.0",
+    "piper-tts==1.9.2",
+    "pyside6-essentials==6.12.1",
+    # Only for Windows, where these stand in for what a Linux desktop already has.
+    "mss==10.2.0; sys_platform == 'win32'",
+    "psutil==7.2.2; sys_platform == 'win32'",
+    "pycaw==20260927; sys_platform == 'win32'",
+    "sounddevice==0.5.6; sys_platform == 'win32'",
+    "soundfile==0.14.0; sys_platform == 'win32'",
+    "winrt-windows-data-xml-dom==4!10.0.28000.3231; sys_platform == 'win32'",
+    "winrt-windows-foundation==4!10.0.28000.3231; sys_platform == 'win32'",
+    "winrt-windows-foundation-collections==4!10.0.28000.3231; sys_platform == 'win32'",
+    "winrt-windows-media-control==4!10.0.28000.3231; sys_platform == 'win32'",
+    "winrt-windows-ui-notifications==4!10.0.28000.3231; sys_platform == 'win32'",
+]
+
+[dependency-groups]
+dev = ["pytest"]
+
+[project.scripts]
+jarvis = "jarvis.start:main"
+gamingjarvis = "jarvis.start:gaming"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["jarvis"]
+
+# Goes up when the libraries above change, because an update inside the AppImage only brings Jarvis's own code.
+[tool.jarvis]
+engine = 1

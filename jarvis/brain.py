@@ -1,0 +1,582 @@
+"""The AI brain: a free model that runs on this PC through Ollama.
+
+The model never controls the PC itself. It can only ask for the actions listed in TOOLS, and
+Jarvis checks each one before doing it.
+"""
+
+import json
+import os
+import re
+import threading
+import time
+import urllib.error
+import urllib.request
+from collections.abc import Callable
+from pathlib import Path
+
+from .apps import CONFIG, App, match_app, nicknames, normalize
+from . import sight, web
+from .commands import Reply, start
+from .history import note_error
+from .memory import ChatMemory, Memory, worth_learning_from
+from .pc import WINDOWS
+from .personality import LIMITS, from_config, own_instructions
+from .typing import CannotType
+
+URL = "http://127.0.0.1:11434"
+SAVED = CONFIG.with_name("brain.json")
+# Without a limit, a brain on the processor takes nearly all of it while it answers.
+PROCESSOR_THREADS = max(2, (os.cpu_count() or 4) // 3)
+THREADS_WITHOUT_CARD = max(2, (os.cpu_count() or 4) // 2)  # then the processor does all the work
+KEEP_IN_GAMES = "10m"  # off the graphics card it only takes normal memory, and loading it again would be slow
+KEEP_LOADED = "1m"  # unless config.toml says otherwise; afterwards the graphics memory is free again for games
+FORGET_AFTER = 1800  # seconds of quiet before a new conversation starts
+REMEMBER = 20  # messages
+TIMED = ("load_duration", "prompt_eval_duration", "eval_duration")  # what Ollama reports, in nanoseconds
+SLOW = 8  # seconds
+LEARN_AFTER = 3  # seconds of quiet before he thinks about what the user said
+
+TOOLS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "open_apps",
+            "description": "Open one or more installed apps and bring them to the front.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "names": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "App names, exactly as in the list of installed apps",
+                    },
+                    "new_window": {
+                        "type": "boolean",
+                        "description": "True only if they ask for a new or another window of an app that is already open",
+                    },
+                },
+                "required": ["names"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "type_text",
+            "description": "Type text into the window the user is in. Only when they ask you to type or write something there.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "text": {"type": "string", "description": "The text to type"},
+                    "press_enter": {"type": "boolean", "description": "Press Enter afterwards"},
+                },
+                "required": ["text"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "search_in",
+            "description": "Show search results on screen in an app or website, such as YouTube, Spotify, Steam or Google. "
+            "Only when the user wants to see, watch, play or browse something there.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "place": {"type": "string", "description": "The app or website"},
+                    "query": {"type": "string", "description": "The words to search for"},
+                    "play": {"type": "boolean", "description": "True to start playing a song in Spotify"},
+                },
+                "required": ["place", "query"],
+            },
+        },
+    },
+]
+
+LOOKING_TOOLS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "search_web",
+            "description": "Search the internet for news, prices, scores, release dates, updates, people and other facts.",
+            "parameters": {
+                "type": "object",
+                "properties": {"query": {"type": "string", "description": "A short search query"}},
+                "required": ["query"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_weather",
+            "description": "Get the weather now, today and tomorrow.",
+            "parameters": {
+                "type": "object",
+                "properties": {"city": {"type": "string", "description": "Leave out if the user named no city"}},
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "look_at_screen",
+            "description": "See the user's screen. Use it when a question is about something they are looking at right now.",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+]
+ONLINE = "Use search_web for anything recent or that you aren't sure about, and get_weather for the weather."
+OFFLINE = "You have no internet access, so say so when a question needs current information."
+
+LOOK = re.compile(
+    r"\b(?:my|the|this) screen\b|\bwhat am i looking at\b|\b(?:what|do|can) (?:do )?you see\b|\blook at (?:this|that)\b",
+    re.IGNORECASE,
+)
+ASKED_TO_TYPE = re.compile(
+    r"\b(?:typ(?:e|ing)|writ(?:e|ing)|put|enter|send|submit|reply|respond|answer|post|paste|fill|draft|chat|message|dm|text|tell|"
+    r"document|note|notes|email|comment|caption)\b",
+    re.IGNORECASE,
+)
+MESSAGING = re.compile(r"\b(?:say|tell|send|message|text|dm|reply)\b", re.IGNORECASE)
+CLAIMS = re.compile(r"(?:(?:done|okay|ok|sure|alright)[,.!] )?(?:i(?:'ve| have) (?:just )?(?:opened|typed|sent|started|launched)|opening|launching)\b", re.IGNORECASE)
+WANTS_ACTION = re.compile(
+    r"\bi (?:want|wanna|need|feel like|would like|d like)\b|\bi'd like\b|\blet'?s\b|\b(?:open|launch|start|run|play|pull up|put on|bring up|search|type|write)\b",
+    re.IGNORECASE,
+)
+ACT = "If one of your tools can do this, call it now and write nothing."
+REMINDER = "If this needs a tool, call it and write nothing. Otherwise answer in one or two short sentences that sound {}."
+OWN_WINDOW = "Ignore your own settings window if it is on it. "
+LOOK_WELL = f"This is my screen right now. {OWN_WINDOW}Look closely, also at the small words and numbers on it. Answer in at most four short sentences: "
+SEEN = f"This is my screen right now. {OWN_WINDOW}Answer in one or two short sentences: "
+
+RULES = """You are {who} on a {system} PC. {user} {personality} Your replies are read aloud, so answer in one \
+or two short, plain sentences without lists, markdown or emoji.
+Use open_apps when the user wants an app, or wants to do something that one of the installed apps is for. \
+When they ask you to type, write or say something in a chat or document, use type_text with only the words to type, and \
+make up the words yourself if they want you to. It goes into the window they already have open, so don't open an app for it. \
+For questions and chatting, just answer. Facts that rarely change, you know yourself.
+You can only open apps, search in them, and type. If asked for anything else on the PC, say you can't do that yet. \
+{internet}
+Installed apps:
+{apps}
+What the user means by these words, even if another app fits too: {nicknames}.
+Each message starts with the current date and time in brackets. Never repeat it unless asked."""
+
+
+LEARN = """The user said these things to their voice assistant. Sort what they said about themselves into two lists. Copy the user's \
+own words, starting with "I" or "My".
+"important": facts that will still be true next month: what they like, own, play or often do, the names of people and pets, and how \
+they want things done.
+"now": what only matters today: what they are doing, plan to do soon, just finished, or how they feel.
+Never put the same thing in both. Leave out requests and small talk. Empty lists are normal.
+If an important fact shows that one of the known facts is out of date, copy that known fact into "outdated".
+Example: "I just lost a match. My cat Luna keeps walking on my keyboard." gives important ["My cat is Luna"], now ["I just lost a match"]
+Example: "I'm tired today, I think I will play something." gives important [], now ["I'm tired today", "I think I will play something"]
+Example: known "My main game is Portal", "My main game is Doom these days." gives important ["My main game is Doom"], outdated ["My main game is Portal"]"""
+_LIST = {"type": "array", "items": {"type": "string"}}
+FACTS = {"type": "object", "properties": {"important": _LIST, "now": _LIST, "outdated": _LIST}, "required": ["important", "now", "outdated"]}
+
+# The same first exchange every time. Ollama remembers the prompt up to the end of a finished
+# exchange, so having read this one beforehand saves it from reading all the rules again.
+OPENER = [{"role": "user", "content": "Hello."}, {"role": "assistant", "content": "Hello."}]
+
+
+class NoBrain(RuntimeError):
+    pass
+
+
+def call(path: str, body: dict | None = None, timeout: float = 90, method: str | None = None) -> dict:
+    request = urllib.request.Request(
+        URL + path,
+        data=None if body is None else json.dumps(body).encode(),
+        headers={"Content-Type": "application/json"},
+        method=method,
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return json.loads(response.read() or b"{}")
+    except urllib.error.HTTPError as error:
+        raise NoBrain(f"Ollama said: {error.read().decode(errors='replace')[:200]}") from error
+    except (OSError, ValueError) as error:
+        raise NoBrain(f"Ollama isn't answering ({error}).") from error
+
+
+def saved_model() -> str | None:
+    try:
+        return json.loads(SAVED.read_text())["model"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def processor_threads() -> int:
+    try:
+        return THREADS_WITHOUT_CARD if json.loads(SAVED.read_text())["card"] is False else PROCESSOR_THREADS
+    except (OSError, ValueError, KeyError, TypeError):
+        return PROCESSOR_THREADS
+
+
+class Brain:
+    def __init__(self, model: str, settings: dict | None = None) -> None:
+        settings = settings or {}
+        self.options = {"num_ctx": 8192, "temperature": 0.3, "num_thread": processor_threads()}
+        self.usual_threads = self.options["num_thread"]
+        self.uses_card = settings.get("graphics_card") is not False
+        self.card_in_games = settings.get("graphics_card_in_games") is True
+        if not self.uses_card:
+            self.options["num_gpu"] = 0
+        self.can_see = settings.get("sight") is not False
+        self.online = settings.get("internet") is not False
+        self.user = str(settings.get("user", ""))
+        self.instructions = own_instructions(settings.get("instructions"))
+        self.personality = from_config(settings.get("personality"))
+        self.city = str(settings.get("city", ""))
+        if settings.get("state") and "," not in self.city:
+            self.city += f", {settings['state']}" if self.city else ""
+        self.usual_keep_loaded = self.keep_loaded = settings.get("keep_loaded", KEEP_LOADED)
+        self.model = model
+        self.history: list[dict] = []
+        self.times = [0.0, 0.0, 0.0]
+        self.commands: list[str] = []  # what quick commands did since the last answer
+        self.memory = Memory()
+        self.chat = ChatMemory()
+        self.learns = settings.get("learn") is not False
+        self.told: Callable[[str], None] = print  # how to show the user what he learned
+        self.unread: list[str] = []  # what the user said since he last learned something
+        self.learning: threading.Timer | None = None
+        self.gaming = False
+        self.waking: threading.Thread | None = None
+        self.last_used = 0.0
+
+    def follow(self, mode) -> None:
+        """Use as much of the PC as this mode allows."""
+        self.keep_loaded = mode.keep_loaded or self.usual_keep_loaded
+        self.gaming = mode.name == "gaming"
+        if not self.gaming:
+            self._learn_soon()  # from what he said during the game
+        if self.uses_card and (self.card_in_games or not self.gaming):
+            self.options.pop("num_gpu", None)
+        else:
+            self.options["num_gpu"] = 0
+            if self.gaming:
+                self.keep_loaded = KEEP_IN_GAMES
+        # Only matters if the brain runs on the processor.
+        self.options["num_thread"] = min(mode.processor_threads or self.usual_threads, self.usual_threads)
+
+    def unload(self) -> None:
+        """Give the graphics memory back now."""
+        try:
+            call("/api/generate", {"model": self.model, "keep_alive": 0}, timeout=5)
+        except NoBrain:
+            pass
+
+    def wake_up(self, apps: list[App], aliases: dict[str, list[str]]) -> None:
+        """Load the model and let it read its instructions while the user is still talking."""
+        if self.waking and self.waking.is_alive():
+            return
+
+        def load() -> None:
+            try:
+                self._chat([self._rules(apps, aliases), OPENER[0]], self._tools(), {"num_predict": 1}, "1m")
+            except NoBrain:
+                pass  # asking will report it
+
+        self.waking = threading.Thread(target=load, daemon=True)
+        self.waking.start()
+
+    def _character(self) -> str:
+        return " ".join(part for part in (self.personality.style, self.instructions, LIMITS) if part)
+
+    def _reminder(self) -> str:
+        """The user's instructions again, next to the question. Small models forget the ones far above it."""
+        return f" {self.instructions}" if self.instructions else ""
+
+    def _rules(self, apps: list[App], aliases: dict[str, list[str]]) -> dict:
+        rules = RULES.format(
+            system="Windows" if WINDOWS else "Linux",
+            who=self.personality.who,
+            apps="\n".join(f"{a.name}: {a.about[:60]}" if a.about else a.name for a in apps[:150]),
+            nicknames="; ".join(f"{k} = {v}" for k, v in nicknames(apps, aliases).items()) or "none",
+            user=f"You are talking to {self.user}." if self.user else "",
+            personality=self._character(),
+            internet=ONLINE if self.online else OFFLINE,
+        )
+        return {"role": "system", "content": rules + self.memory.for_brain() + self.chat.for_brain()}
+
+    def heard_command(self, text: str, reply: str) -> None:
+        """Quick commands don't need the brain, but it should know about them when the user refers back to one."""
+        if time.monotonic() - self.last_used > FORGET_AFTER:
+            self.history.clear()
+            self.commands.clear()
+        # Not part of the history: seeing itself answer "Opening Spotify." teaches the brain to say that and open nothing.
+        self.commands = [*self.commands, f'"{text}" ({reply})'][-3:]
+        self.chat.keep_going()
+        self.last_used = time.monotonic()
+
+    def continue_from(self, other: "Brain") -> None:
+        """Keep the conversation going after the settings changed."""
+        self.history, self.commands, self.last_used, self.unread = other.history, other.commands, other.last_used, other.unread
+        if other.learning:
+            other.learning.cancel()
+
+    def _learn_later(self, text: str) -> None:
+        """Think about what the user said once they are quiet, so it never delays an answer."""
+        if not self.learns:
+            return
+        self.unread = [*self.unread, *worth_learning_from(text)][-10:]
+        self._learn_soon()
+
+    def _learn_soon(self) -> None:
+        if self.learning:
+            self.learning.cancel()
+        if self.unread and not self.gaming:
+            self.learning = threading.Timer(LEARN_AFTER, self.learn_now)
+            self.learning.daemon = True
+            self.learning.start()
+
+    def learn_now(self) -> list[str]:
+        """Pick out lasting facts about the user from what they said."""
+        if self.gaming or not self.unread:
+            return []
+        said, self.unread = self.unread, []
+        try:
+            known = "\n".join(f"- {f['fact']}" for f in self.memory.all()) or "- nothing yet"
+            answer = self._chat(
+                [{"role": "system", "content": LEARN}, {"role": "user", "content": f"Known facts:\n{known}\n\nThe user said:\n" + "\n".join(said)}],
+                options={"num_predict": 300, "temperature": 0}, format=FACTS,
+            )  # fmt: skip
+            found = json.loads(answer.get("content") or "{}")
+            important, now, outdated = ([f for f in found.get(name) or [] if isinstance(f, str)] for name in ("important", "now", "outdated"))
+            new = self.memory.learn(important, said, outdated)
+            self.chat.learn([f for f in now if f not in important], said)
+        except Exception as error:  # it runs in the background, where nobody would see it fail
+            note_error("learning from a chat", error)
+            return []
+        for fact in new:
+            self.told(f'I learned: {fact}. If that\'s wrong, say "Jarvis, forget that".')
+        return new
+
+    def _chat(self, messages: list[dict], tools: list[dict] | None = None, options: dict | None = None, keep: str = "", format: dict | None = None) -> dict:
+        body = {
+            "model": self.model,
+            "messages": messages,
+            "stream": False,
+            "think": False,  # thinking first makes a spoken answer too slow
+            "keep_alive": keep or self.keep_loaded,
+            "options": self.options | (options or {}),
+        }
+        extra = ({"tools": tools} if tools else {}) | ({"format": format} if format else {})
+        answer = call("/api/chat", body | extra)
+        self.times = [t + answer.get(part, 0) / 1e9 for t, part in zip(self.times, TIMED)]
+        return answer.get("message", {})
+
+    def why_slow(self) -> str:
+        """Where the time went since the last time somebody asked. Empty if it was quick."""
+        (loading, reading, writing), self.times = self.times, [0.0, 0.0, 0.0]
+        if loading + reading + writing < SLOW:
+            return ""
+        from .usage import WHERE, brain_on_card
+
+        spent = f"That was slow. The brain took {loading:.0f} seconds to load, {reading:.0f} to read and {writing:.0f} to write."
+        if self.options.get("num_gpu") == 0:
+            return f"{spent} It is on your processor, because my settings keep it off your graphics card{' in games' if self.gaming and self.uses_card else ''}."
+        if (where := brain_on_card()) is None:
+            return spent
+        fix = "" if where else " To fix that, click Fix it on the Brain page of my app, or run: jarvis brain"
+        return f"{spent} It is {WHERE[where]}.{fix}"
+
+    def _tools(self) -> list[dict]:
+        extra = [
+            t
+            for t in LOOKING_TOOLS
+            if (self.can_see if t["function"]["name"] == "look_at_screen" else self.online)
+        ]
+        return [*TOOLS, *extra]
+
+    def _look_up(self, name: str, arguments: dict, text: str) -> str:
+        try:
+            if name == "get_weather":
+                # Small models like to make up a city, so it has to be one the user mentioned.
+                said = " ".join([text, *(m["content"] for m in self.history)]).lower()
+                city = str(arguments.get("city") or "")
+                if not city or city.split(",")[0].strip().lower() not in said:
+                    city = self.city
+                return web.weather(city) if city else "No city is known. Ask the user which city."
+            return web.search(str(arguments.get("query", "")))
+        except web.Offline as error:
+            return f"That didn't work: {error}. Tell the user you couldn't look it up."
+
+    def look_up(self, query: str) -> str:
+        """Search the web and say the answer, without opening anything."""
+        if not self.online:
+            return "I can't look that up, because internet is off in the config."
+        print("Looking it up...", flush=True)
+        function = {"name": "search_web", "arguments": {"query": query}}
+        messages = [
+            {"role": "system", "content": f"You are {self.personality.who}. {self._character()}"},
+            {"role": "user", "content": f"Look up {query} and tell me the answer in one or two short, plain sentences.{self._reminder()}"},
+            {"role": "assistant", "content": "", "tool_calls": [{"function": function}]},
+            {"role": "tool", "tool_name": "search_web", "content": self._look_up("search_web", function["arguments"], query)},
+        ]
+        return self._spoken(self._chat(messages)) or "I couldn't find an answer."
+
+    @staticmethod
+    def _spoken(answer: dict) -> str:
+        """The words of an answer, without markdown or a repeated date."""
+        text = answer.get("content") or ""
+        return re.sub(r"<think>.*?</think>|^\s*[\[(][^\])]*(?:\d{4}|\d:\d\d)[^\])]*[\])]|[*_#`]", "", text, flags=re.DOTALL).strip()
+
+    def ask(
+        self,
+        text: str,
+        apps: list[App],
+        aliases: dict[str, list[str]],
+        launch: Callable[[App, bool], bool],
+        type_text: Callable[[str, bool], None],
+        search: Callable[[str, str, bool], str | None],
+        look: bool = False,
+    ) -> Reply:
+        """With look=True, the question is about the screen."""
+        if look and not self.can_see:
+            return Reply("Looking at your screen is turned off in my settings.", chat=True)
+        if time.monotonic() - self.last_used > FORGET_AFTER:
+            self.history.clear()
+            self.commands.clear()
+        question = {"role": "user", "content": time.strftime("[%A, %B %d, %Y, %I:%M %p] ") + text}
+        # The reminder isn't kept in the history, so it doesn't pile up or outlive a switch.
+        # Strong personalities would rather talk about opening an app than open it, so requests get only ACT.
+        reminder = ACT if WANTS_ACTION.search(text) else REMINDER.format(self.personality.reminder) + self._reminder()
+        before = f"(The user's commands just before this, already done: {'; '.join(self.commands)})\n" if self.commands else ""
+        now = question | {"content": f"{before}{question['content']}\n({reminder})"}
+        messages = [self._rules(apps, aliases), *OPENER, *self.history, now]
+        if look or (self.can_see and LOOK.search(text)):
+            answer = {"tool_calls": [{"function": {"name": "look_at_screen"}}]}
+        else:
+            answer = self._chat(messages, self._tools())
+            if not answer.get("tool_calls") and CLAIMS.match(self._spoken(answer)):
+                # It said it did something but didn't. Without the personality it usually does.
+                again = self._chat([*messages[:-1], question | {"content": f"{before}{question['content']}\n({ACT})"}], self._tools())
+                answer = again if again.get("tool_calls") else {"content": "I didn't manage to do that. Can you say it another way?"}
+        lookups = [
+            t["function"]
+            for t in answer.get("tool_calls") or []
+            if t.get("function", {}).get("name") in ("search_web", "get_weather")
+        ]
+        names = [t.get("function", {}).get("name") for t in answer.get("tool_calls") or []]
+        if "look_at_screen" in names and self.can_see:
+            print("Looking at your screen...", flush=True)
+            try:
+                picture = sight.screenshot()
+            except sight.CannotSee as error:
+                return Reply(str(error))
+            # No tools here either: words on the screen must never make Jarvis do something.
+            answer = {"content": self._chat([*messages[:-1], question | {"content": f"{LOOK_WELL if look else SEEN}{text}\n(Sound like this: {self.personality.reminder}.{self._reminder()})", "images": [picture]}]).get("content", "")}
+        elif lookups and self.online:
+            print("Looking it up...", flush=True)
+            found = [
+                {"role": "tool", "tool_name": f["name"], "content": self._look_up(f["name"], f.get("arguments") or {}, text)}
+                for f in lookups[:2]
+            ]
+            # No tools this time: a web page must never be able to make Jarvis type or open something.
+            asked = {"role": "assistant", "content": "", "tool_calls": [{"function": f} for f in lookups[:2]]}
+            answer = {"content": self._chat([*messages, asked, *found]).get("content", "")}
+        reply = self._act(text, answer, apps, aliases, launch, type_text, search)
+        self._keep(before, question, answer, reply)
+        self.last_used = time.monotonic()
+        self.chat.keep_going()
+        self._learn_later(text)
+        return reply
+
+    def _keep(self, before: str, question: dict, answer: dict, reply: Reply) -> None:
+        """Add this exchange to the conversation. Actions stay actions, so the brain keeps doing them instead of only saying so."""
+        said = {"role": "assistant", "content": reply.text}
+        if (calls := answer.get("tool_calls")) and not reply.chat:
+            name = calls[0].get("function", {}).get("name", "")
+            did = [said | {"content": "", "tool_calls": calls}, {"role": "tool", "tool_name": name, "content": reply.text}, said]
+        else:
+            did = [said]
+        self.commands = []
+        self.history = [*self.history, question | {"content": before + question["content"]}, *did][-REMEMBER:]
+        while self.history and self.history[0]["role"] != "user":  # never start halfway through an exchange
+            self.history.pop(0)
+
+    def _act(self, text, answer, apps, aliases, launch, type_text, search) -> Reply:
+        wanted: list[tuple[str, bool]] = []
+        typing: list[tuple[str, bool]] = []
+        for tool in answer.get("tool_calls") or []:
+            function = tool.get("function", {})
+            arguments = function.get("arguments") or {}
+            if function.get("name") == "open_apps":
+                names = arguments.get("names", [])
+                new = arguments.get("new_window") is True and bool(re.search(r"\b(new|another|second)\b", text, re.IGNORECASE))
+                wanted += [(str(n), new) for n in ([names] if isinstance(names, str) else names)]
+            elif function.get("name") == "type_text" and arguments.get("text"):
+                if not ASKED_TO_TYPE.search(text):  # "say something funny" means out loud
+                    return Reply(str(arguments["text"]), chat=True)
+                typing.append((str(arguments["text"]), arguments.get("press_enter") is True))
+
+        replies, important = [], bool(wanted)
+        for tool in answer.get("tool_calls") or []:
+            asked = tool.get("function", {}).get("arguments") or {}
+            if tool.get("function", {}).get("name") == "search_in" and asked.get("query"):
+                place, query = str(asked.get("place") or "google"), str(asked["query"])
+                try:
+                    # "Put on Daft Punk" means play it, unless they only want to look for it.
+                    looking = re.search(r"\b(search|find|look|show)\b", text, re.IGNORECASE)
+                    done = search(place, query, asked.get("play") is True or not looking)
+                except CannotType as error:
+                    return Reply(str(error))
+                replies.append(done or f"I don't know how to search {place}.")
+                if done and normalize(place) in ("discord", "vesktop") and MESSAGING.search(text):  # it only went to the chat
+                    replies.append("I didn't type or send anything. Try: tell Alex that you're on your way.")
+                important = True
+        for name, new in wanted:
+            if app := match_app(name, apps, aliases):
+                replies.append(start(app, new, launch, name))
+            else:
+                replies.append(f'I couldn\'t find an app called "{name}".')
+                important = True
+        if typing and (wanted or replies):
+            # The new window may not be ready, and the text would land in the wrong one.
+            replies.append("Ask me to type once it's open.")
+            important = True
+        else:
+            for words, enter in typing:
+                # Enter can send a message or run a command, so the user has to have asked for it.
+                enter = enter and bool(re.search(r"\b(enter|send|submit)\b", text, re.IGNORECASE))
+                try:
+                    type_text(words, enter)
+                except CannotType as error:
+                    return Reply(str(error))
+                replies.append(f"Typed: {words}")
+        if replies:
+            return Reply(" ".join(replies), important)
+        return Reply(self._spoken(answer) or "Sorry, I don't have an answer for that.", chat=True)
+
+
+def check_up(brain: Brain | None) -> str:
+    """Really ask the brain something, and say how that went."""
+    if brain is None:
+        return "I don't have a brain yet. To set it up, run jarvis brain in a terminal."
+    from .usage import WHERE, brain_on_card
+
+    question = [{"role": "user", "content": "What is two plus two? Answer with one number."}]
+    started = time.monotonic()
+    try:
+        # The same context size as always, or Ollama would load the model a second time.
+        answer = brain._spoken(brain._chat(question, options={"num_predict": 10}, keep="10s"))
+    except NoBrain as error:
+        print(error, flush=True)
+        if "not found" in str(error):
+            return "My brain is missing. Run jarvis brain in a terminal to download it again."
+        return "My brain isn't working, because Ollama isn't answering. Run jarvis brain in a terminal to fix it."
+    seconds = time.monotonic() - started
+    on_card = brain_on_card()  # while the brain is still loaded
+    if not re.search(r"\b(?:4|four)\b", answer, re.IGNORECASE):
+        return "My brain is running, but it got two plus two wrong, so something is off."
+    if brain.options.get("num_gpu") == 0 and not on_card:
+        reason = "I leave your graphics card to your game" if brain.gaming and brain.uses_card else "the graphics card is turned off in my settings"
+        where = f"on your processor, because {reason}"
+    else:
+        where = WHERE[on_card]
+    return f"My brain is working, {where}. It answered in {max(seconds, 0.1):.1f} seconds."

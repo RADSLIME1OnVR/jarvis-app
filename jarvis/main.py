@@ -1,0 +1,673 @@
+import argparse
+import atexit
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import wave
+from collections.abc import Callable
+from dataclasses import replace
+from pathlib import Path
+
+from .apps import CONFIG, App, edit_config, find_apps, load_aliases, load_config, open_app, read_config, set_setting, still_commented
+from .commands import GO_TO, WAKE, Reply, greeting, handle, is_brain_check, is_clip, is_complete, is_goodbye, is_question, is_shut_down, needs_brain, strip_wake_word, text_to_type, to_analyze
+from .folders import handle_folder
+from .controls import control
+from .discord import is_where_question, where
+from .games import watch
+from .history import note, note_error, recent
+from .memory import Memory, handle_memory, is_memory_question
+from . import captures, routines, screen, sight, state
+from .pc import WINDOWS
+from .playtime import handle_playtime
+from .modes import GAMING, MODES, NORMAL, Mode, requested_mode
+from .mute import press_mute, switch_running, take_requests
+from .personality import Personality, TENNA, add_quip, as_tenna, ending_for, from_config, requested_personality
+from .process import use_small_cores
+from .search import go_to_chat, in_chat, open_ready, open_site, search, site_address, web_search_site
+from .steps import Hands, run_steps, split_steps
+from .typing import CannotType, press_shortcut, type_text
+
+
+EXAMPLE = "Discord" if WINDOWS else "Vesktop"
+panel = screen.Screen(lambda problem: print(problem, flush=True))
+sight.out_of_the_way = panel.aside
+
+
+def say(message: str) -> None:
+    print(message, flush=True)
+    state.tell(mode="done", reply=message)
+    if panel.answer(message):
+        return
+    if WINDOWS:
+        from .windows.popup import popup
+
+        popup(message)
+    elif shutil.which("notify-send"):
+        subprocess.run(["notify-send", "--app-name=Jarvis", "--expire-time=3000", "Jarvis", message], check=False)
+
+
+_apps: tuple[float, list[App]] = (0.0, [])
+
+
+def installed() -> list[App]:
+    """The apps on this PC, looked up again every few seconds so new ones work without a restart."""
+    global _apps
+    if not _apps[1] or time.monotonic() - _apps[0] > 10:
+        _apps = (time.monotonic(), find_apps())
+    return _apps[1]
+
+
+def respond(text: str, brain, browser: bool = True) -> Reply:
+    """Simple commands are instant. Anything else goes to the brain, if it is set up.
+
+    With browser=False, web searches are answered out loud instead of opening the browser.
+    """
+    if browser:
+        return _respond(text, brain, search)
+    from .brain import NoBrain
+
+    answered = False
+
+    def search_quietly(place: str, query: str, apps: list[App], aliases: dict[str, list[str]], play: bool) -> str | None:
+        nonlocal answered
+        site = web_search_site(place, apps, aliases)
+        if site is None:
+            return search(place, query, apps, aliases, play)
+        answered = True
+        if site not in ("google", "wikipedia", "reddit"):  # videos and shops are for looking at
+            return f"I don't open {place} searches while you're gaming. Say normal mode first if you want it."
+        if brain is None:
+            return "I need my brain to look things up while you're gaming. To set it up, run jarvis brain."
+        try:
+            return brain.look_up(query if site == "google" else f"{query} {site}")
+        except NoBrain as error:
+            print(f"The brain didn't work: {error}", flush=True)
+            return "My brain isn't answering, so I couldn't look that up."
+
+    reply = _respond(text, brain, search_quietly)
+    return replace(reply, chat=True, important=True) if answered else reply
+
+
+OPEN_CONFIG = re.compile(
+    r"(?:please )?(?:open|show|edit|change)(?: me)?(?: up)? (?:(?:(?:the|my|your|jarvis'?s?|tenna'?s?) )?config(?:uration)?(?: file)?|(?:your|jarvis'?s?|tenna'?s?) settings(?: file)?)(?: please)?[.!?]*",
+    re.IGNORECASE,
+)
+
+
+def _respond(text: str, brain, searcher: Callable[..., str | None]) -> Reply:
+    if reply := routines.handle_routines(text):
+        return reply
+    if is_clip(text):
+        return clip()
+    if OPEN_CONFIG.fullmatch(strip_wake_word(text).strip()):
+        edit_config()
+        return Reply("Opening my config file. Save it, and I use the changes from your next command.")
+    if reply := handle_playtime(strip_wake_word(text)):
+        return reply
+    if is_where_question(strip_wake_word(text)):
+        return Reply(where(), chat=True)
+    if reply := handle_memory(text, brain.memory if brain else Memory(), getattr(brain, "chat", None)):
+        return reply
+    if is_brain_check(text):
+        from .brain import check_up
+
+        return Reply(check_up(brain), chat=True)
+    apps, aliases = installed(), load_aliases()
+    if question := to_analyze(text):
+        if not brain:
+            return Reply("I need my brain to look at your screen. Set it up on the Brain page of my app.", chat=True)
+        return _ask_brain(brain, question, apps, aliases, lambda *_: None, look=True) or Reply("My brain didn't answer. Ask me how my brain is.", chat=True)
+    if action := control(strip_wake_word(text), apps, aliases):
+        return action()
+
+    def look_in(place: str, query: str, play: bool) -> str | None:
+        return searcher(place, query, apps, aliases, play)
+
+    def go_to(name: str, browser: App | None = None) -> str:
+        if searcher is not search and not site_address(name):  # open_site would search the web for it
+            return look_in("google", name, False) or ""
+        return open_site(name, browser)
+
+    if steps := split_steps(text):
+        return run_steps(steps, apps, aliases, Hands(open_ready, go_to_chat, in_chat, type_text, look_in, go_to))
+    if not text_to_type(text) and (done := handle_folder(strip_wake_word(text))):
+        return Reply(done)
+    reply = handle(text, apps, aliases, open_app, type_text, look_in, user_name())
+    if not reply.understood and (found := GO_TO.match(strip_wake_word(text))) and site_address(found["name"]):
+        return Reply(open_site(found["name"]))
+    if reply.understood and brain:
+        brain.heard_command(WAKE.sub("", text.strip(), count=1), reply.text)
+    if reply.understood or brain is None:
+        return reply
+    return _ask_brain(brain, WAKE.sub("", text.strip(), count=1), apps, aliases, look_in) or reply
+
+
+def _ask_brain(brain, question: str, apps: list[App], aliases: dict, look_in: Callable, look: bool = False) -> Reply | None:
+    """The brain's answer, or None if it doesn't work."""
+    from .brain import NoBrain
+
+    print("Thinking...", flush=True)
+    try:
+        return brain.ask(question, apps, aliases, open_app, type_text, look_in, **({"look": True} if look else {}))
+    except NoBrain as error:
+        print(f"The brain didn't work: {error}", flush=True)
+        return None
+
+
+def clip() -> Reply:
+    key = str(load_config().get("games", {}).get("clip_key", "F8"))
+    try:
+        press_shortcut(key)
+    except CannotType as error:
+        return Reply(str(error))
+    return Reply(f"Clipped with {key}.", important=False)  # Medal plays its own sound
+
+
+def user_name() -> str:
+    return str(load_config().get("voice", {}).get("name", ""))
+
+
+def usual_personality() -> Personality:
+    """Every theme has its own: Tenna acts like Tenna and Jarvis like Jarvis, until the user picks something else for one of them."""
+    look, voice = load_config().get("screen", {}), load_config().get("voice", {})
+    if not screen.is_tenna(look):
+        return from_config(voice.get("personality"))
+    shared = voice.get("personality") if look.get("character") is False else None  # how earlier versions turned Tenna's character off
+    return as_tenna(from_config(voice.get("tenna_personality") or shared or "tenna"))
+
+
+def wanted_personality(text: str) -> Personality | None:
+    """The one the user asks for by voice, as the theme would do it."""
+    wanted = requested_personality(text, usual_personality())
+    return as_tenna(wanted) if wanted and screen.is_tenna(load_config().get("screen", {})) else wanted
+
+
+def remember_personality(wanted: Personality) -> None:
+    """Keep it for the theme that is on. The other theme keeps its own."""
+    tenna = screen.is_tenna(load_config().get("screen", {}))
+    name = "tenna_personality" if tenna else "personality"
+    if wanted.name == "custom" or from_config(load_config().get("voice", {}).get(name)).name == "custom":
+        return  # what the user wrote himself is never replaced by a spoken "be funny"
+    if tenna or wanted is not TENNA:  # Jarvis can play Tenna for a while, but stays Jarvis
+        set_setting(name, wanted.name)
+
+
+def load_brain():
+    from .brain import Brain, saved_model
+
+    model = saved_model()
+    if not model:
+        return None
+    brain = Brain(model, load_config().get("brain", {}) | {"user": user_name()})
+    brain.personality = usual_personality()
+    return brain
+
+
+def wav_frames(path: Path):
+    import numpy as np
+
+    from .listen import FRAME, RATE
+
+    with wave.open(str(path)) as wav:
+        if (wav.getframerate(), wav.getnchannels(), wav.getsampwidth()) != (RATE, 1, 2):
+            sys.exit("The recording must be 16 kHz, mono, 16-bit WAV.")
+        audio = np.frombuffer(wav.readframes(wav.getnframes()), dtype=np.int16)
+    for start in range(0, len(audio) - FRAME + 1, FRAME):
+        yield audio[start : start + FRAME]
+
+
+def config_saved() -> int:
+    """When the config was last saved."""
+    try:
+        return CONFIG.stat().st_mtime_ns
+    except OSError:
+        return 0
+
+
+def config_hints() -> str:
+    """What in the config does nothing, and why."""
+    unknown = read_config()[1]
+    commented = still_commented(CONFIG.read_text()) if CONFIG.exists() else []
+    hints = f"I don't know these settings: {', '.join(unknown)}\n" if unknown else ""
+    return hints + "".join(f"Your new {name} does nothing yet. Remove the # in front of it.\n" for name in commented)
+
+
+def voice_settings() -> dict:
+    """The [voice] settings, checked and with the usual values filled in."""
+    from .voice import DEFAULT, DEFAULT_VOLUME, KINDS
+
+    settings = {"speak": "sometimes", "volume": DEFAULT_VOLUME, "robotic": None, "voice": DEFAULT, "words": []}
+    settings |= load_config().get("voice", {})
+    if settings["speak"] not in ("always", "sometimes", "never"):
+        raise RuntimeError('In config.toml, speak must be "always", "sometimes" or "never".')
+    for name in ("volume", "robotic"):
+        if name == "robotic" and settings[name] is None:
+            continue  # every voice has its own usual amount
+        if not isinstance(settings[name], (int, float)) or not 0 <= settings[name] <= 1:
+            raise RuntimeError(f"In config.toml, {name} must be a number from 0 to 1.")
+    settings["voice"] = str(settings["voice"]).lower()
+    if settings["voice"] not in KINDS:
+        raise RuntimeError(f"In config.toml, voice must be one of: {', '.join(KINDS)}.")
+    words = settings["words"]
+    settings["words"] = [words] if isinstance(words, str) else [str(w) for w in words]
+    return settings
+
+
+def listen(recording: Path | None, mode_name: str = "") -> None:
+    from .listen import Ears, Microphone, Transcriber
+    from .voice import ASK, Speaker, list_voices, requested_voice
+
+    if recording is None and not WINDOWS and not shutil.which("parec"):
+        sys.exit("I can't reach the microphone because parec is missing. Run: sudo pacman -S libpulse")
+    start_mode = mode_name or load_config().get("voice", {}).get("mode", "normal")
+    if start_mode not in MODES:
+        raise RuntimeError('In config.toml, mode must be "normal" or "gaming".')
+    if recording is None and switch_running(start_mode):
+        print(f"Jarvis is already running, so I switched it to {start_mode} mode.")
+        return
+    print("Starting up. The first run downloads the speech models, so it takes longer.", flush=True)
+    settings = voice_settings()
+    personality = configured = usual_personality()
+    use_small_cores()
+    ears = Ears()
+    sound = tuple(settings[k] for k in ("speak", "volume", "robotic", "voice"))
+
+    def readable() -> bool:
+        """Whether answers show on the Tenna screen with its talking sounds."""
+        return panel.on() and panel.theme == "tenna" and load_config().get("screen", {}).get("blips") is not False
+
+    speak = Speaker(*sound, readable)
+    transcriber = Transcriber(settings["words"])
+    print(f'Ready. Say "Hey Jarvis, open {EXAMPLE}". Press Ctrl+C to stop.', flush=True)
+    print(f"Personality: {personality.name}. Settings: {CONFIG}", flush=True)
+    saved = config_saved()
+    print(config_hints(), end="", flush=True)
+    brain = load_brain()
+    if brain:
+        brain.told = say
+    microphone = None if recording else Microphone()
+    frames = iter(microphone) if microphone else wav_frames(recording)
+
+    ears.saying = lambda: speak.saying()  # speak changes when the settings do
+
+    def show_panel() -> str:
+        """Turn the animated screen on or off, as the settings and the mode say. Returns a problem, if there is one."""
+        wanted = load_config().get("screen", {})
+        ears.tenna = screen.is_tenna(wanted)
+        if wanted.get("animated") is True and (current.talkative or wanted.get("animated_in_games") is True):
+            return panel.start(str(wanted.get("place", "bottom")), screen.theme_in(wanted))
+        panel.stop()
+        return ""
+
+    def change_voice() -> None:
+        nonlocal settings, sound, speak
+        settings = voice_settings()
+        if (new_sound := tuple(settings[k] for k in ("speak", "volume", "robotic", "voice"))) != sound:
+            speak.wait()
+            sound, speak = new_sound, Speaker(*new_sound, readable)
+            if speak.voice and speak.voice.problem:
+                say(speak.voice.problem)
+
+    def change_character() -> None:
+        """Follow the theme, after the screen or its theme was changed by voice."""
+        nonlocal personality, configured
+        if (chosen := usual_personality()) != configured:
+            personality = configured = chosen
+            if brain:
+                brain.personality = chosen
+
+    def refresh() -> None:
+        """Use the config again if the user saved it since last time."""
+        nonlocal personality, configured, brain, saved
+        if (now := config_saved()) == saved:
+            return
+        saved = now
+        try:
+            read_config()
+            voice_settings()
+        except RuntimeError as error:
+            say(f"I kept the old settings. {error}")
+            if current.talkative:
+                speak("There is a mistake in the config, so I kept the old settings.", True)
+            return
+        change_voice()
+        transcriber.words = settings["words"]
+        if (chosen := usual_personality()) != configured:
+            personality = configured = chosen
+        old_brain, brain = brain, load_brain()
+        if brain:
+            if old_brain:
+                brain.continue_from(old_brain)
+            brain.told = say
+            brain.personality = personality
+            if old_brain and old_brain.personality.who != personality.who:
+                brain.history.clear()  # the theme changed, and he would copy how the other one talked
+            brain.follow(current)
+        show_panel()
+        say(f"I loaded your new settings. Personality: {personality.name}.")
+        print(config_hints(), end="", flush=True)
+
+    def toggle_mute() -> None:
+        microphone.toggle_mute()
+        state.tell(muted=microphone.muted)
+        say("You are muted. Press the key again when you want me." if microphone.muted else "I'm listening again.")
+
+    def set_mode(mode: Mode) -> None:
+        nonlocal current, automatic
+        current, automatic = mode, False
+        state.tell(gaming=mode is GAMING)
+        ears.wake_threshold = mode.wake_threshold
+        if brain:
+            brain.follow(mode)
+            if mode is GAMING:
+                brain.unload()
+        if ready and (problem := show_panel()):
+            say(problem)
+
+    current, automatic = NORMAL, False  # automatic: a game turned gaming mode on, not the user
+    ready = False  # the first mode comes before there is anything to show
+    set_mode(MODES[start_mode])
+    ready = True
+    atexit.register(panel.stop)
+    if problem := show_panel():
+        say(problem)
+    if current.talkative:
+        hello = f"{greeting(user_name())} {personality.greeting}".strip()
+        if speak.blips_only():
+            say(hello)
+        speak(hello, True)
+
+    def switch(name: str) -> None:
+        if name in MODES:
+            set_mode(MODES[name])
+            say(MODES[name].hello)
+
+    def do_step(text: str) -> Reply:
+        """One step of a routine."""
+        nonlocal personality
+        if mode := requested_mode(text):
+            set_mode(mode)
+            return Reply(mode.hello)
+        if wanted := wanted_personality(text):
+            personality = wanted
+            if brain:
+                brain.personality = wanted
+            return Reply(wanted.hello)
+        return respond(text, brain, current.searches_open_browser)
+
+    def do_all(steps: list[str]) -> Reply:
+        with busy:
+            return routines.run(steps, do_step)
+
+    busy = threading.Lock()  # a game can start while the user is asking for something
+    playing = ""
+
+    def game_changed(game: str | None) -> None:
+        nonlocal automatic, playing
+        steps = routines.for_game(game or playing, started=bool(game))
+        playing = game or ""
+        _switch_for_game(game)
+        if steps:
+            say(do_all(steps).text)
+
+    def _switch_for_game(game: str | None) -> None:
+        nonlocal automatic
+        if game and current is NORMAL:
+            set_mode(GAMING)
+            automatic = True
+            say(f"{game} is running, so I'm in gaming mode.")
+        elif not game and automatic:
+            set_mode(NORMAL)
+            say("Game over. I'm back in normal mode.")
+
+    if microphone:
+        take_requests(toggle_mute, switch)
+        state.begin()
+        state.tell(ready=True, gaming=current is GAMING)
+        watch(game_changed)
+        atexit.register(lambda: captures.stop() if captures.recording_here else None)
+
+    def is_done(text: str) -> bool:
+        apps, aliases = installed(), load_aliases()
+        if routines.is_making(text):
+            return False
+        if routines.find_routine(text):
+            return True
+        steps = split_steps(text)
+        if control(strip_wake_word(text), apps, aliases):
+            return True
+        if steps and steps[-1].enter and not steps[-1].guessed:  # "... and send it" is clearly the end
+            return True
+        if steps:
+            return False
+        if is_where_question(strip_wake_word(text)) or is_brain_check(text) or is_memory_question(text) or is_clip(text) or is_goodbye(text) or is_shut_down(text) or requested_mode(text) or screen.requested(text) is not None or screen.requested_theme(text) or requested_voice(strip_wake_word(text)) or wanted_personality(text) or is_complete(text, apps, aliases):
+            return True
+        if brain and needs_brain(text) and current is NORMAL:  # while gaming, only load it for a real question
+            brain.wake_up(apps, aliases)  # get ready while waiting to hear if there is more
+        return False
+
+    def blip_if_quiet(words: str) -> None:
+        """Talking sounds for an answer that is shown on the Tenna screen but not said out loud."""
+        if readable() and not speak.talking():
+            speak.blip(words)
+
+    def on_wake() -> None:
+        speak.hush()  # saying his name interrupts him
+        print("Listening...", flush=True)
+        state.tell(mode="listening", heard="")
+        panel.listening()
+
+    for text in ears.commands(frames, on_wake, transcriber.text, is_done):
+        if microphone and microphone.muted:
+            continue
+        if recording:
+            speak.wait()  # a recording doesn't pause while he talks
+        said = re.sub(r"\bjarvis\b", "Tenna", text, count=1, flags=re.IGNORECASE) if ears.called_tenna else text
+        print(f"Heard: {said}", flush=True)
+        refresh()
+        state.tell(mode="thinking", heard=said, reply="")
+        panel.heard(said)
+        if is_goodbye(text):
+            print("OK.", flush=True)
+            continue
+        if theme := screen.requested_theme(text):
+            set_setting("theme", theme)
+            set_setting("animated", "true")
+            if theme == "tenna":
+                set_setting("voice", "blips")  # in the Jarvis theme, this voice uses words by itself
+            saved = config_saved()
+            change_character()
+            personality = configured  # also after "be funny"
+            if brain:
+                brain.personality = personality
+                brain.history.clear()  # or he would copy how the other one talked
+            panel.stop()
+            problem = show_panel()
+            change_voice()
+            hello = TENNA.hello if theme == "tenna" else "Jarvis, at your service."
+            say(problem or hello + ("" if panel.on() else " You'll see my new look when you leave gaming mode."))
+            if current.talkative and not problem:
+                speak(hello, True)
+            if microphone:
+                microphone.forget()
+            continue
+        wanted_voice = requested_voice(strip_wake_word(text))
+        if wanted_voice is not None or ASK.match(strip_wake_word(text)):
+            if wanted_voice:
+                print("Getting that voice ready. The first time, it has to be downloaded.", flush=True)
+                set_setting("voice", wanted_voice)
+                refresh()
+                failed = speak.voice and speak.voice.problem
+                hello = "I couldn't download that voice. Is the internet working?" if failed else f"This is my {wanted_voice} voice. How do I sound?"
+                if wanted_voice == "blips" and not readable():
+                    hello = "I'll use my talking sounds while my Tenna screen is on. Without it, I use words."
+            else:
+                hello = ("I don't have that voice. " if wanted_voice == "" else "") + list_voices()
+            say(hello)
+            speak(hello, True)
+            if microphone:
+                microphone.forget()
+            continue
+        if (wanted_panel := screen.requested(text)) is not None:
+            set_setting("animated", "true" if wanted_panel else "false")
+            saved = config_saved()
+            change_character()
+            problem = show_panel()
+            hello = problem or ("Here is my screen." if panel.on() else "My screen will come up when you leave gaming mode." if wanted_panel else "I turned my screen off.")
+            say(hello)
+            if current.talkative or problem:
+                speak(hello, bool(problem))
+            if microphone:
+                microphone.forget()
+            continue
+        routine = routines.find_routine(text)
+        if not routine and (mode := requested_mode(text)):
+            set_mode(mode)
+            hello = f"{mode.hello} {ending_for(text, mode.hello, settings.get('ending'))}".strip()
+            say(hello)
+            if mode.talkative:
+                speak(hello, True)
+            if microphone:
+                microphone.forget()
+            continue
+        if not routine and (wanted := wanted_personality(text)):
+            remember_personality(wanted)
+            saved, configured = config_saved(), usual_personality()
+            personality = wanted
+            if brain:
+                brain.personality = wanted
+            hello = f"{wanted.hello} {ending_for(text, wanted.hello, settings.get('ending'))}".strip()
+            say(hello)
+            if current.talkative:
+                speak(hello, True)
+            if microphone:
+                microphone.forget()
+            continue
+        if is_shut_down(text):
+            farewell = f"{personality.farewell}, {user_name()}." if user_name() else f"{personality.farewell}."
+            farewell = f"{farewell} {ending_for(text, farewell, settings.get('ending'))}".strip()
+            say(farewell)
+            if current.talkative:
+                speak(farewell, True)
+                speak.wait()
+            return
+        started = time.monotonic()
+        try:
+            if routine:
+                print(f"Routine: {', '.join(routine[1])}", flush=True)
+                reply = do_all(routine[1])
+            else:
+                with busy:
+                    reply = respond(text, brain, current.searches_open_browser)
+        except Exception as error:  # one command that goes wrong mustn't stop Jarvis
+            note_error(f"doing {text!r}", error)
+            reply = Reply("Something went wrong with that. To see what, run jarvis history.")
+        reply = replace(reply, text=add_quip(reply.text, personality))
+        ending = ending_for(text, reply.text, settings.get("ending"))
+        if settings.get("history") is not False:
+            note(text, reply.text)
+        say(f"{reply.text} {ending}".strip())
+        print(f"({time.monotonic() - started:.1f} seconds to answer)", flush=True)
+        if brain and (slow := brain.why_slow()):
+            print(slow, flush=True)
+        if current.talkative or reply.chat or is_question(text):
+            if ending and not reply.important and settings["speak"] == "sometimes" and not speak.blips_only():
+                speak(ending, True)  # nobody needs to hear what was typed, but the ending always comes
+            else:
+                speak(f"{reply.text} {ending}".strip(), reply.important)
+        blip_if_quiet(f"{reply.text} {ending}".strip())
+        ears.keep_listening = reply.chat and current.conversation and settings.get("conversation") is not False
+        if microphone:
+            microphone.forget()
+
+
+def gaming() -> None:
+    """The gamingjarvis command: Jarvis with the lowest use of the PC."""
+    main("gaming")
+
+
+def main(mode: str = "") -> None:
+    parser = argparse.ArgumentParser(prog="jarvis", description=f'Say "Hey Jarvis, open {EXAMPLE}".')
+    parser.add_argument("--wav", type=Path, help="listen to a recording instead of the microphone")
+    commands = parser.add_subparsers(dest="command")
+    typed = commands.add_parser("do", help='type a command, for example: jarvis do "open vesktop"')
+    typed.add_argument("text", nargs="+")
+    commands.add_parser("apps", help="list the apps Jarvis can open")
+    commands.add_parser("mute", help="mute or unmute the running Jarvis; made for a keyboard shortcut")
+    commands.add_parser("config", help="change the settings")
+    commands.add_parser("usage", help="show what Jarvis and other programs use right now")
+    context = commands.add_parser("context", help="show what Jarvis knows about you, or remove something: jarvis context forget 2")
+    context.add_argument("forget", nargs="?", choices=["forget"])
+    context.add_argument("number", nargs="?", type=int)
+    pictures = commands.add_parser("sprites", help="use your own pictures for the Tenna theme, from a zip file or folder; off removes them")
+    pictures.add_argument("source")
+    noise = commands.add_parser("blips", help="use your own recording for the talking sounds; off goes back to the built-in ones")
+    noise.add_argument("source")
+    setting = commands.add_parser("set", help="change one setting, for example: jarvis set name Tony")
+    setting.add_argument("name")
+    setting.add_argument("value", nargs="+")
+    thinking = commands.add_parser("brain", help="set up the Ollama brain, or turn it off")
+    thinking.add_argument("switch", nargs="?", choices=["off"])
+    commands.add_parser("update", help="get the newest version, or go back with: jarvis update --undo")  # see start.py
+    past = commands.add_parser("history", help="show what Jarvis heard, answered and got wrong")
+    past.add_argument("count", nargs="?", type=int, default=20)
+    args = parser.parse_args()
+
+    try:
+        if args.command == "do":
+            text = " ".join(args.text)
+            brain = load_brain()
+
+            def do_step(step: str) -> Reply:
+                if mode := requested_mode(step):
+                    return Reply(mode.hello if switch_running(mode.name) else "")
+                return respond(step, brain)
+
+            routine = routines.find_routine(text)
+            answer = (routines.run(routine[1], do_step) if routine else respond(text, brain)).text
+            say(f"{answer} {ending_for(text, answer, load_config().get('voice', {}).get('ending'))}".strip())
+        elif args.command == "apps":
+            print("\n".join(sorted((a.name for a in find_apps()), key=str.lower)))
+        elif args.command == "mute":
+            print(press_mute())
+        elif args.command == "config":
+            print(edit_config())
+        elif args.command == "usage":
+            from .usage import report
+
+            print(report())
+        elif args.command == "context":
+            from .context import forget, report as known
+
+            print(forget(Memory(), args.number) if args.forget and args.number else known(Memory()))
+        elif args.command == "blips":
+            from . import blips
+
+            print(blips.remove() if args.source == "off" else blips.install(Path(args.source)))
+        elif args.command == "sprites":
+            from .screen import poses
+
+            print(poses.remove() if args.source == "off" else poses.install(Path(args.source)))
+            if CONFIG.exists():
+                CONFIG.touch()  # so a running Jarvis looks again with the next command
+        elif args.command == "set":
+            print(set_setting(args.name, " ".join(args.value)))
+        elif args.command == "brain":
+            from .brain_setup import set_up, turn_off
+
+            print(turn_off() if args.switch == "off" else set_up())
+        elif args.command == "history":
+            print(recent(max(1, args.count)))
+        else:
+            listen(args.wav, mode)
+    except KeyboardInterrupt:
+        print("\nGoodbye.")
+    except (RuntimeError, OSError, subprocess.CalledProcessError) as error:
+        sys.exit(f"Jarvis had to stop: {error}")
+
+
+if __name__ == "__main__":
+    main()

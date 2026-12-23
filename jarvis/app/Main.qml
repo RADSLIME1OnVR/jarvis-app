@@ -1,0 +1,419 @@
+// The window: a list of pages on the left, and the open page on the right.
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Controls.Basic
+import QtQuick.Dialogs
+import "../screen"
+
+ApplicationWindow {
+    id: window
+    width: 1120; height: 760
+    minimumWidth: 900; minimumHeight: 620
+    visible: true
+    title: look.tenna ? "Tenna" : "Jarvis"
+    color: look.back
+    onVisibilityChanged: jarvis.visibleNow(window.visibility !== Window.Hidden && window.visibility !== Window.Minimized)
+
+    Look { id: look; tenna: jarvis.theme === "tenna" }
+    property int page: startPage
+    readonly property var doing: jarvis.status
+    readonly property string he: look.tenna ? "Tenna" : "Jarvis"
+    readonly property var names: ["Home", "Look", "Voice", "Personality", "Brain", "Memory", "Games", "Routines", "Privacy", "Updates"]
+    function settingsOf(title) { const found = jarvis.pages.find(p => p.title === title); return found ? found.rows : [] }
+
+    Rectangle {
+        id: side
+        width: 200
+        anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
+        color: look.side
+        Column {
+            anchors { fill: parent; topMargin: 20 }
+            Row {
+                x: 18; bottomPadding: 18; spacing: 10
+                Image { source: "icon.svg"; sourceSize { width: 38; height: 38 } }
+                Text { text: window.he; color: look.accent; anchors.verticalCenter: parent.verticalCenter; anchors.verticalCenterOffset: -9; font { family: look.title; pixelSize: look.big; bold: !look.tenna } }
+            }
+            Repeater {
+                model: window.names
+                AbstractButton {
+                    id: entry
+                    required property int index
+                    required property string modelData
+                    readonly property bool open: window.page === index
+                    width: side.width; height: 42
+                    onClicked: window.page = index
+                    Accessible.name: modelData
+                    background: Rectangle {
+                        color: entry.open ? look.strong : entry.hovered ? look.card : "transparent"
+                        Rectangle { width: 4; height: parent.height; color: look.accent; visible: entry.open }
+                        border { width: entry.visualFocus ? 2 : 0; color: "white" }
+                    }
+                    contentItem: Text { leftPadding: 20; text: entry.modelData; color: entry.open ? "white" : look.dim; verticalAlignment: Text.AlignVCenter; font { family: look.title; pixelSize: look.tenna ? 23 : 15 } }
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+                }
+            }
+        }
+        AbstractButton {
+            id: file
+            anchors { bottom: version.top; bottomMargin: 10 }
+            width: side.width; height: 42
+            onClicked: jarvis.openConfig()
+            Accessible.name: "Open the config file"
+            background: Rectangle { color: file.hovered ? look.card : "transparent"; border { width: file.visualFocus ? 2 : 0; color: "white" } }
+            contentItem: Text { leftPadding: 20; text: "Config file..."; color: look.dim; verticalAlignment: Text.AlignVCenter; font { family: look.title; pixelSize: look.tenna ? 23 : 15 } }
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
+        }
+        Text { id: version; anchors { left: parent.left; bottom: parent.bottom; margins: 18 } text: "Version " + jarvis.version; color: look.dim; font.pixelSize: 12 }
+    }
+
+    Loader {
+        id: body
+        anchors { left: side.right; right: parent.right; top: parent.top; bottom: parent.bottom }
+        sourceComponent: ({ "Home": home, "Memory": memory, "Routines": routinesPage, "Updates": updates })[window.names[window.page]] || plain
+    }
+
+    // ---- a page with only settings
+    component Page: ScrollView {
+        id: scroll
+        property string title
+        property string about: ""
+        default property alias content: column.data
+        contentWidth: availableWidth
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+        Item {
+            width: scroll.availableWidth
+            implicitHeight: column.implicitHeight + 60
+            ColumnLayout {
+                id: column
+                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 30 }
+                spacing: 10
+                Text { text: scroll.title; color: look.accent; font { family: look.title; pixelSize: look.big; bold: !look.tenna } }
+                Text { visible: text !== ""; text: scroll.about; color: look.dim; font.pixelSize: 14; wrapMode: Text.Wrap; Layout.fillWidth: true; Layout.bottomMargin: 6 }
+            }
+        }
+    }
+    component Settings: Repeater {
+        id: rows
+        property string of
+        // Only the values change when something is saved, so the page keeps its place.
+        model: 0
+        property var all: window.settingsOf(of)
+        onAllChanged: if (model !== all.length) model = all.length
+        Component.onCompleted: model = all.length
+        delegate: SettingRow { required property int index; look: window.look; setting: rows.all[index] || ({ kind: "none", label: "", help: "", value: "", choices: [] }); Layout.fillWidth: true }
+    }
+    property alias look: look
+
+    Component {
+        id: plain
+        Page {
+            id: only
+            title: window.names[window.page]
+            about: ({
+                "Look": "Changes work from your next command, without a restart.",
+                "Voice": look.tenna ? "In the Tenna theme he makes talking sounds and you read his answers. When you can't see him, he uses words." : "",
+                "Brain": "For questions and chats. It runs on this PC, with Ollama.",
+                "Games": "In gaming mode he uses less of the PC and stays quiet unless you ask him something.",
+                "Privacy": "Nothing he hears leaves this PC. Only searches and the weather use the internet."
+            })[title] || ""
+            ThemePicker { visible: only.title === "Look"; Layout.fillWidth: true; Layout.bottomMargin: 6 }
+            Card {
+                visible: only.title === "Personality"; Layout.fillWidth: true
+                Label { text: "What this theme tells him"; color: look.dim; font.pixelSize: 13 }
+                Label { text: "“" + jarvis.themeInstructions + "”"; font.pixelSize: 15 }
+                Label { color: look.dim; font.pixelSize: 13; text: "Tenna and Jarvis each remember their own personality. Pick one below for " + window.he + "." }
+            }
+            SetupCard { visible: only.title === "Brain" && Qt.platform.os === "windows" && (jarvis.brain === "" || jarvis.setup.running); Layout.fillWidth: true }
+            BrainCard { visible: only.title === "Brain" && !(Qt.platform.os === "windows" && jarvis.brain === ""); Layout.fillWidth: true }
+            Settings { of: only.title }
+            OwnFiles { visible: only.title === "Look"; Layout.fillWidth: true }
+            Table {
+                visible: only.title === "Games"; Layout.fillWidth: true; Layout.topMargin: 14
+                look: window.look; section: "when_playing"; title: "When a game starts"
+                help: "Things he does by himself. Write the name of the game as it is in Steam. Add the word closed for when it ends."
+                first: "Terraria"; second: "set the volume to 40, open Discord"
+            }
+            HistoryCard { visible: only.title === "Privacy"; Layout.fillWidth: true }
+        }
+    }
+
+    component Card: Rectangle {
+        default property alias content: inside.data
+        color: look.card; radius: look.round
+        border { width: 1; color: look.line }
+        implicitHeight: inside.implicitHeight + 30
+        ColumnLayout { id: inside; anchors { left: parent.left; right: parent.right; top: parent.top; margins: 15 } spacing: 10 }
+    }
+    component Label: Text { color: look.text; font.pixelSize: 14; wrapMode: Text.Wrap; Layout.fillWidth: true }
+
+    component ThemePicker: RowLayout {
+        spacing: 12
+        Repeater {
+            model: [["tenna", "Tenna", "TV host, talking sounds, showman"], ["jarvis", "Jarvis", "Iron Man reactor, spoken words, butler"]]
+            AbstractButton {
+                id: choice
+                required property var modelData
+                readonly property bool chosen: jarvis.theme === modelData[0]
+                Layout.fillWidth: true; Layout.preferredWidth: 1
+                implicitHeight: 78
+                onClicked: jarvis.becomes(modelData[0])
+                Accessible.name: modelData[1] + " theme"
+                background: Rectangle { color: choice.chosen ? look.strong : look.card; radius: look.round; border { width: choice.chosen || choice.visualFocus ? 2 : 1; color: choice.chosen ? look.accent : choice.visualFocus ? "white" : look.line } }
+                contentItem: Column {
+                    leftPadding: 16; topPadding: 12; spacing: 2
+                    Text { text: choice.modelData[1]; color: choice.chosen ? look.accent : look.text; font { family: look.title; pixelSize: look.middle } }
+                    Text { text: choice.modelData[2]; color: choice.chosen ? "white" : look.dim; font.pixelSize: 13 }
+                }
+                HoverHandler { cursorShape: Qt.PointingHandCursor }
+            }
+        }
+    }
+
+    component OwnFiles: Card {
+        Label { text: "Your own pictures and sounds for the Tenna theme" }
+        Label { color: look.dim; font.pixelSize: 13; text: "Pictures are a zip file with listening.png, thinking.png, talking-1.png and so on. A sound can be one recording with many talking sounds in a row." }
+        Flow {
+            Layout.fillWidth: true; spacing: 8
+            Push { look: window.look; text: "Pick pictures..."; onClicked: pickPictures.open() }
+            Push { look: window.look; text: "Pick a sound..."; onClicked: pickSound.open() }
+            Push { look: window.look; text: "Usual pictures"; onClicked: jarvis.usualPictures() }
+            Push { look: window.look; text: "Usual sounds"; onClicked: jarvis.usualSounds() }
+        }
+    }
+    FileDialog { id: pickPictures; title: "Pictures for the Tenna theme"; nameFilters: ["Zip files (*.zip)"]; onAccepted: jarvis.usePictures(selectedFile) }
+    FileDialog { id: pickSound; title: "Talking sounds for the Tenna theme"; nameFilters: ["Sounds (*.mp3 *.wav *.ogg *.flac *.opus)"]; onAccepted: jarvis.useSounds(selectedFile) }
+
+    component BrainCard: Card {
+        Label { text: jarvis.brain ? "The brain is on: " + jarvis.brain : "The brain is off. He can open apps and type, but not answer questions." }
+        Label { visible: jarvis.brainCheck !== ""; text: jarvis.brainCheck }
+        Row {
+            spacing: 8
+            Push { look: window.look; main: !jarvis.brain; text: jarvis.brain ? "Fix it..." : "Set it up..."; onClicked: jarvis.setUpBrain() }
+            Push { look: window.look; visible: jarvis.brain !== ""; text: "Where does it run?"; onClicked: jarvis.checkBrain() }
+            Push { look: window.look; visible: jarvis.brain !== ""; text: "Turn it off"; onClicked: jarvis.brainOff() }
+        }
+        Label { color: look.dim; font.pixelSize: 13; text: Qt.platform.os === "windows" ? "This opens a window that checks the brain and says what is wrong." : jarvis.brain ? "Fixing it opens a terminal. If the brain isn't on your graphics card, that installs the part it needs." : "Setting it up opens a terminal, because installing Ollama needs your password. Restart him afterwards." }
+    }
+
+    // One button for everything he needs. Only on Windows.
+    component SetupCard: Card {
+        property bool skippable: false
+        readonly property var now: jarvis.setup
+        Label { text: now.running ? "Setting everything up" : "Get him ready"; color: look.accent; font { family: look.title; pixelSize: look.middle } }
+        Label { visible: !now.running; text: "One click downloads and installs everything: his hearing, his voice and his brain. He picks the brain that fits this PC. It's free, downloads up to 6 GB, and can take a while. He turns on by himself when it's done." }
+        Label { visible: now.pc !== ""; color: look.dim; font.pixelSize: 13; text: now.pc }
+        Label { visible: now.running; text: now.text }
+        Rectangle {
+            visible: now.running
+            Layout.fillWidth: true; implicitHeight: 14; radius: look.round; color: look.back
+            border { width: 1; color: look.line }
+            Rectangle { x: 2; y: 2; height: 10; radius: look.round; width: Math.max(0, (parent.width - 4) * now.part); color: look.accent; Behavior on width { NumberAnimation { duration: 300 } } }
+        }
+        Label { visible: now.running; color: look.dim; font.pixelSize: 13; text: "Keep this window open and the PC on. If it stops halfway, click the button again and it mostly goes on where it was." }
+        Label { visible: now.problem !== ""; text: now.problem; textFormat: Text.PlainText }
+        Flow {
+            visible: !now.running
+            Layout.fillWidth: true; spacing: 8
+            Push { look: window.look; main: true; text: now.problem !== "" ? "Try again" : "Set everything up"; onClicked: jarvis.setUp() }
+            Push { look: window.look; visible: skippable; text: "Skip the brain (not recommended)"; onClicked: jarvis.skipSetup() }
+        }
+    }
+
+    component AskCard: Card {
+        Label { text: "How should he act?"; color: look.accent; font { family: look.title; pixelSize: look.middle } }
+        Label { text: "Tell him in your own words how you want your assistant to be. He keeps to it in every answer." }
+        LongField { id: wish; look: window.look; Layout.fillWidth: true; placeholderText: "For example: Be sarcastic but helpful. Keep answers short. Call me boss."; Accessible.name: "How should he act?" }
+        Flow {
+            Layout.fillWidth: true; spacing: 8
+            Push { look: window.look; main: true; text: "Save"; enabled: wish.text.trim() !== ""; onClicked: jarvis.actLike(wish.text) }
+            Push { look: window.look; text: "Skip (not recommended)"; onClicked: jarvis.actLike("") }
+        }
+    }
+
+    component HistoryCard: Card {
+        property string past: jarvis.past()
+        RowLayout {
+            Label { text: "What he heard and answered" }
+            Push { look: window.look; text: "Refresh"; onClicked: parent.parent.parent.past = jarvis.past() }
+        }
+        TextEdit { text: parent.parent.past; readOnly: true; selectByMouse: true; color: look.dim; font { family: "monospace"; pixelSize: 12 } wrapMode: Text.Wrap; Layout.fillWidth: true; textFormat: Text.PlainText }
+    }
+
+    // ---- home
+    Component {
+        id: home
+        Page {
+            title: doing.starting ? "Waking up..." : !doing.running ? window.he + " is off" : doing.muted ? "The microphone is off" : doing.gaming ? "Listening, in gaming mode" : "Listening"
+            about: doing.starting ? "The first time, he downloads his speech models, so it can take a few minutes."
+                : jarvis.setup.running ? "He turns on by himself when this is done."
+                : jarvis.needsSetup ? "He needs to be set up once. After that you can just talk to him."
+                : !doing.running ? "Turn him on, and you can close this window. He keeps listening."
+                : "Say “" + window.he + ", open Discord”. You can close this window, and he keeps listening."
+
+            Item {
+                id: stage
+                Layout.fillWidth: true
+                // The Tenna drawing keeps room above him for long answers.
+                implicitHeight: (look.tenna && hero.reply.length < 200 ? 284 : hero.height) * hero.scale
+                clip: true
+                Panel {
+                    id: hero
+                    theme: jarvis.theme
+                    poses: jarvis.pictures
+                    transformOrigin: Item.TopLeft
+                    scale: Math.min(1, stage.width / Math.max(1, width))
+                    x: (stage.width - width * scale) / 2
+                    y: stage.height - height * scale
+                    stays: true
+                    property int turn: 0
+                    function refresh() {
+                        const on = doing.running, busy = on && (doing.mode === "listening" || doing.mode === "thinking")
+                        const words = !on ? (doing.starting ? "One moment. I'm getting ready." : "Zzz...") : doing.reply || (look.tenna ? "Your host is ready, folks!" : "At your service.")
+                        const next = [busy ? doing.mode : "done", on ? doing.heard || "" : "", busy ? "" : words]
+                        if (mode === next[0] && heard === next[1] && reply === next[2]) return
+                        show({ number: ++turn, mode: next[0], heard: next[1], reply: next[2] })
+                    }
+                    Component.onCompleted: refresh()
+                    onThemeChanged: refresh()
+                }
+                Connections { target: jarvis; function onNews() { hero.refresh() } }
+            }
+            SetupCard { visible: jarvis.needsSetup || jarvis.setup.running; skippable: true; Layout.fillWidth: true }
+            AskCard { visible: jarvis.asksHowToAct && !jarvis.setup.running; Layout.fillWidth: true }
+            Flow {
+                visible: !jarvis.needsSetup && !jarvis.setup.running
+                Layout.fillWidth: true; Layout.topMargin: 4; spacing: 8
+                Push { look: window.look; main: !doing.running; text: doing.running || doing.starting ? "Turn off" : "Turn on"; onClicked: doing.running || doing.starting ? jarvis.stop() : jarvis.start("") }
+                Push { look: window.look; visible: !!doing.running; text: doing.muted ? "Unmute the microphone" : "Mute the microphone"; onClicked: jarvis.toggleMute() }
+                Push { look: window.look; visible: !!doing.running; text: doing.gaming ? "Leave gaming mode" : "Gaming mode"; onClicked: jarvis.gaming(!doing.gaming) }
+                Push { look: window.look; text: look.tenna ? "Change into Jarvis" : "Change into Tenna"; onClicked: jarvis.becomes(look.tenna ? "jarvis" : "tenna") }
+            }
+            Card {
+                Layout.fillWidth: true
+                RowLayout {
+                    spacing: 8
+                    Field {
+                        id: typed
+                        look: window.look; Layout.fillWidth: true
+                        placeholderText: "Or type a command: open Steam and Discord"
+                        onAccepted: go.clicked()
+                    }
+                    Push { id: go; look: window.look; main: true; text: "Go"; enabled: typed.text.trim() !== "" && !waiting; property bool waiting: false; onClicked: if (enabled) { waiting = true; answer.text = "..."; jarvis.command(typed.text); typed.text = "" } }
+                }
+                Label { id: answer; visible: text !== ""; textFormat: Text.PlainText }
+                Connections { target: jarvis; function onAnswered(command, words) { go.waiting = false; answer.text = words } }
+            }
+            Card {
+                visible: !jarvis.inMenu
+                Layout.fillWidth: true
+                RowLayout {
+                    spacing: 12
+                    Label { text: "Add him to your app menu, so you can open this window like any other app." }
+                    Push { look: window.look; text: "Add"; onClicked: jarvis.addToMenu() }
+                }
+            }
+            Card {
+                Layout.fillWidth: true
+                RowLayout {
+                    Label { text: "Start listening when I log in" }
+                    Toggle { look: window.look; Layout.preferredWidth: 50; checked: jarvis.startsWithPc; onToggled: jarvis.startWithPc(checked); Accessible.name: "Start listening when I log in" }
+                }
+            }
+        }
+    }
+
+    Component {
+        id: memory
+        Page {
+            title: "Memory"
+            about: "What he knows about you. It is only on this PC, and he adds to it while you talk."
+            Label { text: "Important memories"; font.family: look.font; font.pixelSize: 20; color: look.accent }
+            Label { visible: jarvis.facts.length === 0; text: "Nothing yet. Tell him something, or add it here." }
+            Repeater {
+                model: jarvis.facts
+                Card {
+                    required property int index
+                    required property string modelData
+                    Layout.fillWidth: true
+                    RowLayout {
+                        Label { text: modelData; textFormat: Text.PlainText }
+                        Push { look: window.look; text: "Forget"; onClicked: jarvis.forget(index, modelData) }
+                    }
+                }
+            }
+            RowLayout {
+                spacing: 8
+                Field { id: fact; look: window.look; Layout.fillWidth: true; placeholderText: "My favorite game is Terraria"; onAccepted: add.clicked() }
+                Push { id: add; look: window.look; main: true; text: "Remember"; enabled: fact.text.trim() !== ""; onClicked: if (enabled) { jarvis.remember(fact.text); fact.text = "" } }
+            }
+            Label { text: "This chat"; font.family: look.font; font.pixelSize: 20; color: look.accent; Layout.topMargin: 18 }
+            Label { color: look.dim; font.pixelSize: 13; text: "Temporary. He forgets these half an hour after you stop talking, unless you keep them." }
+            Label { visible: jarvis.chatNotes.length === 0; text: "Nothing right now." }
+            Repeater {
+                model: jarvis.chatNotes
+                Card {
+                    required property int index
+                    required property string modelData
+                    Layout.fillWidth: true
+                    RowLayout {
+                        spacing: 8
+                        Label { text: modelData; textFormat: Text.PlainText }
+                        Push { look: window.look; text: "Keep"; onClicked: jarvis.keepNote(index, modelData) }
+                        Push { look: window.look; text: "Forget"; onClicked: jarvis.forgetNote(index, modelData) }
+                    }
+                }
+            }
+        }
+    }
+
+    Component {
+        id: routinesPage
+        Page {
+            title: "Routines and nicknames"
+            Table {
+                look: window.look; section: "routines"; title: "Routines"; Layout.fillWidth: true
+                help: "Say the words on the left, and he does everything on the right. Put commas between the steps."
+                first: "movie night"; second: "open Firefox, set the volume to 60"
+            }
+            Table {
+                look: window.look; section: "aliases"; title: "Nicknames for apps"; Layout.fillWidth: true; Layout.topMargin: 18
+                help: "What you say, and the app he should open."
+                first: "music"; second: "spotify"
+            }
+        }
+    }
+
+    Component {
+        id: updates
+        Page {
+            title: "Updates"
+            about: "You have version " + jarvis.version + "."
+            Card {
+                Layout.fillWidth: true
+                Label { id: outcome; text: "Get the newest version. It takes about a minute, and your settings stay." }
+                Flow {
+                    Layout.fillWidth: true; spacing: 8
+                    Push { id: get; property bool busy: false; look: window.look; main: true; enabled: !busy; text: busy ? "Updating..." : "Update"; onClicked: { busy = true; jarvis.update() } }
+                    Push { look: window.look; visible: jarvis.canUndo; enabled: !get.busy; text: "Go back to the version before"; onClicked: { get.busy = true; jarvis.undoUpdate() } }
+                    Push { look: window.look; text: "Restart Jarvis"; enabled: !get.busy; onClicked: jarvis.restart() }
+                }
+                Connections { target: jarvis; function onUpdated(worked, text) { get.busy = false; outcome.text = text } }
+            }
+        }
+    }
+
+    // ---- short messages at the bottom
+    Rectangle {
+        id: toast
+        anchors { horizontalCenter: body.horizontalCenter; bottom: parent.bottom; bottomMargin: 22 }
+        width: Math.min(body.width - 60, words.implicitWidth + 36); height: words.height + 22
+        color: look.strong; radius: look.round
+        border { width: 1; color: look.accent }
+        opacity: 0
+        visible: opacity > 0
+        Text { id: words; anchors.centerIn: parent; width: Math.min(implicitWidth, body.width - 96); wrapMode: Text.Wrap; color: "white"; font.pixelSize: 14; textFormat: Text.PlainText }
+        Behavior on opacity { NumberAnimation { duration: 150 } }
+        Timer { id: away; onTriggered: toast.opacity = 0 }
+        Connections { target: jarvis; function onSaid(text) { words.text = text; toast.opacity = 1; away.interval = 3000 + 50 * text.length; away.restart() } }
+    }
+}

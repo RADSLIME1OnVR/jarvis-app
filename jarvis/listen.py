@@ -1,0 +1,325 @@
+"""Hear "Hey Jarvis" and write down the sentence that follows. Everything runs on this PC."""
+
+import difflib
+import os
+import queue
+import re
+import subprocess
+import threading
+import time
+from collections import deque
+from collections.abc import Callable, Iterator
+from pathlib import Path
+
+import numpy as np
+
+from .pc import CACHE, WINDOWS
+
+RATE = 16_000
+FRAME = 1280  # 80 ms, the step size openWakeWord expects
+FRAME_SECONDS = FRAME / RATE
+
+WAKE_MODEL = "hey_jarvis_v0.1"
+# The wake model was trained on "Hey Jarvis". A lone "Jarvis" often scores low, and so do some other
+# words, so a low score only counts if the words that were said really include "Jarvis".
+WAKE_THRESHOLD = 0.03  # each mode sets its own
+QUIET = 30  # loudness below which nobody is talking
+LOUDEST_HUM = 300  # a steady sound up to this loud is a fan, not a person
+ABOVE_HUM = 1.6  # speech is at least this much louder than the hum
+WAKE_CONTEXT = 2.5  # how much sound the wake word model looks back on
+QUIET_AFTER = 2.0  # stop checking for the wake word after this much quiet
+SURE_THRESHOLD = 0.7
+CONFIRM_AFTER = 1.2
+NAME = re.compile(r"\b(?:j|ch|g|dj)[aeu]r?[vb][aei]s\b", re.IGNORECASE)  # also "Jervis", "Charvis", "Javis"
+# In the Tenna theme he also wakes up on "Tenna". That model was made for this project from computer voices. It also likes
+# "ten of them", so what was said always has to include the name, or what the transcriber makes of it.
+TENNA_MODEL = Path(__file__).with_name("tenna.onnx")
+TENNA = re.compile(r"\b(?:t[ae]nn?(?:a|ah|er|or)|henna)\b", re.IGNORECASE)
+TENNA_FIRST = re.compile(rf"^\W*(?:(?:hey|hi|okay|ok|yo|so|um|uh)\W+)*{TENNA.pattern}", re.IGNORECASE)
+SPEECH_THRESHOLD = 0.5
+PRE_ROLL = 1.0  # keep audio from just before detection, so the first word isn't cut off
+CHECK_SILENCE = 0.4  # first pause: act now if the command is already complete
+END_SILENCE = 1.0
+START_TIMEOUT = 4.0  # how long to wait for a command after the wake word
+MAX_COMMAND = 30.0  # long enough to dictate a message
+MIN_SPEECH = 0.4  # shorter than this is only the tail of "Jarvis"
+
+THREADS = max(1, min(4, (os.cpu_count() or 2) // 2))
+FOLLOW_UP = 6.0  # after an answer, how long to wait for a reply that needs no wake word
+STARTED_TALKING = 0.24  # shorter sounds are clicks and coughs
+
+RETRIES = 10  # how often to look for a lost microphone before giving up
+RETRY_AFTER = 2.0
+
+MODELS = CACHE / "models"
+
+
+class Microphone:
+    """Frames from the default microphone, through PipeWire or PulseAudio."""
+
+    def __init__(self) -> None:
+        self.waiting: queue.SimpleQueue[np.ndarray | None] = queue.SimpleQueue()
+        self.on = threading.Event()
+        self.on.set()
+        threading.Thread(target=self._record, daemon=True).start()
+
+    def _record(self) -> None:
+        command = ["parec", "--format=s16le", f"--rate={RATE}", "--channels=1", "--latency-msec=80"]
+        failures = 0
+        while self.on.wait():
+            started = time.monotonic()
+            if WINDOWS:
+                from .windows.sound import record
+
+                record(RATE, FRAME, self.on.is_set, self.waiting.put)
+            else:
+                self._record_here(command)
+            if self.on.is_set():
+                # A headset was unplugged, or the sound system restarted. It usually comes back.
+                failures = 1 if time.monotonic() - started > 10 else failures + 1
+                if failures > RETRIES:
+                    break
+                print("I lost the microphone. Trying again...", flush=True)
+                time.sleep(RETRY_AFTER)
+                continue
+            # Silence lets a sentence that was cut off by muting come to an end.
+            for _ in range(round((FOLLOW_UP + 1) / FRAME_SECONDS)):
+                self.waiting.put(np.zeros(FRAME, dtype=np.int16))
+        self.waiting.put(None)
+
+    def _record_here(self, command: list[str]) -> None:
+        with subprocess.Popen(command, stdout=subprocess.PIPE) as recorder:
+            while self.on.is_set() and len(data := recorder.stdout.read(FRAME * 2)) == FRAME * 2:
+                self.waiting.put(np.frombuffer(data, dtype=np.int16))
+            recorder.terminate()  # when muted, nothing is recorded at all
+
+    @property
+    def muted(self) -> bool:
+        return not self.on.is_set()
+
+    def toggle_mute(self) -> None:
+        if self.muted:
+            self.on.set()
+        else:
+            self.on.clear()
+
+    def __iter__(self) -> Iterator[np.ndarray]:
+        while (frame := self._next()) is not None:
+            yield frame
+        raise RuntimeError(
+            "The microphone stopped. Check that one is plugged in and selected in System Settings > Sound."
+        )
+
+    def _next(self) -> np.ndarray | None:
+        while WINDOWS:  # Ctrl+C and a request to stop can't get through while Windows waits
+            try:
+                return self.waiting.get(timeout=0.5)
+            except queue.Empty:
+                pass
+        return self.waiting.get()
+
+    def forget(self) -> None:
+        """Drop what was recorded so far, so Jarvis doesn't listen to its own voice."""
+        while not self.waiting.empty():
+            if self.waiting.get() is None:
+                self.waiting.put(None)
+                return
+
+
+class Ears:
+    def __init__(self) -> None:
+        from openwakeword.model import Model
+        from openwakeword.utils import download_models
+        from openwakeword.vad import VAD
+
+        MODELS.mkdir(parents=True, exist_ok=True)
+        download_models([WAKE_MODEL], target_directory=str(MODELS))
+        self.wake = Model(
+            wakeword_models=[str(MODELS / f"{WAKE_MODEL}.onnx"), str(TENNA_MODEL)],
+            inference_framework="onnx",
+            melspec_model_path=str(MODELS / "melspectrogram.onnx"),
+            embedding_model_path=str(MODELS / "embedding_model.onnx"),
+        )
+        self.wake_threshold = WAKE_THRESHOLD
+        self.tenna = False  # whether "Tenna" wakes him too
+        self.called_tenna = False  # whether the last command began with it
+        self.heard: list[np.ndarray] = []
+        self.keep_listening = False  # set this after an answer to let the user simply reply
+        self.saying: Callable[[], str] = str  # what Jarvis himself is saying right now, "" if nothing
+        self.vad = VAD(model_path=str(MODELS / "silero_vad.onnx"))
+
+    def _score(self, frame: np.ndarray) -> float:
+        """How much this sounds like his name. "Tenna" is never sure before it is written down."""
+        scores = self.wake.predict(frame)
+        tenna = scores.pop(TENNA_MODEL.stem)
+        return max(*scores.values(), min(tenna, SURE_THRESHOLD - 0.01) if self.tenna else 0.0)
+
+    def _named(self, text: str) -> bool:
+        return bool(NAME.search(text) or self.tenna and TENNA.search(text))
+
+    def _as_jarvis(self, text: str, woken: bool) -> str:
+        """The command as if it began with "Jarvis", which is the only name the rest of the program knows."""
+        self.called_tenna = False
+        found = (TENNA if woken else TENNA_FIRST).search(text) if self.tenna else None
+        if not found or ((jarvis := NAME.search(text)) and jarvis.start() < found.start()):
+            return text
+        self.called_tenna = True
+        return fix_verb(text[: TENNA.search(text).start()] + "Jarvis" + text[found.end() :])
+
+    def commands(
+        self,
+        frames: Iterator[np.ndarray],
+        on_wake: Callable[[], None],
+        transcribe: Callable[[np.ndarray], str],
+        is_complete: Callable[[str], bool],
+    ) -> Iterator[str]:
+        """Yield the words of each command that follows the wake word."""
+        recent: deque[np.ndarray] = deque(maxlen=round(PRE_ROLL / FRAME_SECONDS))
+        skipped: deque[np.ndarray] = deque(maxlen=round(WAKE_CONTEXT / FRAME_SECONDS))
+        quiet = 0.0
+        levels: deque[float] = deque(maxlen=round(10 / FRAME_SECONDS))
+        reply_later = False  # Jarvis is still talking, and the user may answer when he is done
+        for frame in frames:
+            recent.append(frame)
+            if reply_later and not self.saying():
+                reply_later = False
+                text = self._reply(frames, on_wake, transcribe, is_complete)
+            else:
+                levels.append(np.abs(frame.astype(np.int32)).mean())
+                hum = np.partition(levels, len(levels) // 10)[len(levels) // 10]  # the quieter moments
+                nobody = levels[-1] < max(QUIET, min(hum, LOUDEST_HUM) * ABOVE_HUM)
+                quiet = quiet + FRAME_SECONDS if nobody else 0.0
+                if quiet > QUIET_AFTER:
+                    skipped.append(frame)
+                    continue  # costs almost nothing
+                while skipped:  # the wake word model misses "Jarvis" without the moments before it
+                    self.wake.predict(skipped.popleft())
+                score = self._score(frame)
+                if score < self.wake_threshold or self._named(self.saying()):  # he mustn't answer to himself
+                    continue
+                text = self._command(frames, list(recent), score, on_wake, transcribe, is_complete)
+                if text is None:  # keep listening as if nothing happened; "Jarvis" may be starting just now
+                    recent.extend(self.heard)
+                    continue
+                reply_later = False
+            while text is not None:
+                self.keep_listening = False
+                yield text
+                reply_later = self.keep_listening and bool(self.saying())
+                text = self._reply(frames, on_wake, transcribe, is_complete) if self.keep_listening and not reply_later else None
+            recent.clear()
+            self.wake.reset()
+
+    def _reply(
+        self,
+        frames: Iterator[np.ndarray],
+        on_wake: Callable[[], None],
+        transcribe: Callable[[np.ndarray], str],
+        is_complete: Callable[[str], bool],
+    ) -> str | None:
+        """What the user says next without the wake word, or None if they stay quiet."""
+        self.vad.reset_states()
+        recent: deque[np.ndarray] = deque(maxlen=round(PRE_ROLL / FRAME_SECONDS))
+        talking = total = 0.0
+        on_wake()
+        for frame in frames:
+            recent.append(frame)
+            total += FRAME_SECONDS
+            talking = talking + FRAME_SECONDS if self.vad.predict(frame, frame_size=640) >= SPEECH_THRESHOLD else 0.0
+            if talking >= STARTED_TALKING:
+                return self._command(frames, list(recent), 1.0, lambda: None, transcribe, is_complete, talking)
+            if total >= FOLLOW_UP:
+                break
+        return None
+
+    def _command(
+        self,
+        frames: Iterator[np.ndarray],
+        heard: list[np.ndarray],
+        score: float,
+        on_wake: Callable[[], None],
+        transcribe: Callable[[np.ndarray], str],
+        is_complete: Callable[[str], bool],
+        speech: float = 0.0,
+    ) -> str | None:
+        """The words of the command, or None if nobody said "Jarvis" after all."""
+        self.vad.reset_states()
+        woken = not speech  # and not simply replying
+        silence = total = 0.0
+        sure = False
+        text: str | None = None  # what was said up to the current pause
+        for frame in frames:
+            heard.append(frame)
+            if not sure:  # the score often peaks just after the word
+                score = max(score, self._score(frame))
+            total += FRAME_SECONDS
+            if self.vad.predict(frame, frame_size=640) >= SPEECH_THRESHOLD:
+                speech += FRAME_SECONDS
+                silence = 0.0
+                text = None
+            else:
+                silence += FRAME_SECONDS
+            if not sure and total >= 0.4 and (score >= SURE_THRESHOLD or total >= CONFIRM_AFTER):
+                if score < SURE_THRESHOLD and not self._named(transcribe(np.concatenate(heard))):
+                    self.heard = heard
+                    return None
+                sure = True
+                on_wake()
+            # Even after very little speech, because "Jarvis, clip" is a whole command.
+            if sure and silence >= CHECK_SILENCE and text is None:
+                text = self._as_jarvis(transcribe(np.concatenate(heard)), woken)
+                if is_complete(text):
+                    return text
+            said_more = bool(text and re.search(r"\w", re.split(NAME, text)[-1]))
+            patience = END_SILENCE if speech >= MIN_SPEECH or said_more else START_TIMEOUT
+            if silence >= patience or total >= MAX_COMMAND:
+                break
+        return self._as_jarvis(transcribe(np.concatenate(heard)), woken) if text is None else text
+
+
+class Transcriber:
+    """Speech to text with NVIDIA's Parakeet model, on the processor to leave the graphics card free."""
+
+    def __init__(self, words: list[str]) -> None:
+        import onnx_asr
+        import onnxruntime
+
+        options = onnxruntime.SessionOptions()
+        options.intra_op_num_threads = THREADS
+        # Threads sleep between sentences, and memory goes back to the system.
+        options.add_session_config_entry("session.intra_op.allow_spinning", "0")
+        options.enable_cpu_mem_arena = False
+        self.model = onnx_asr.load_model(
+            "nemo-parakeet-tdt-0.6b-v2",
+            quantization="int8",
+            sess_options=options,
+            providers=["CPUExecutionProvider"],
+        )
+        self.words = words
+        self.text(np.zeros(RATE, dtype=np.int16))  # the first run is slow, so get it over with
+
+    def text(self, audio: np.ndarray) -> str:
+        heard = self.model.recognize(audio.astype(np.float32) / 32768, sample_rate=RATE)
+        return fix_words(heard, self.words)
+
+
+def fix_verb(text: str) -> str:
+    """ "Jarvis opened Discord" was a command."""
+    return re.sub(r"^((?:hey,? )?jarvis,? )(open|play|type|launch|search|start|create)(?:e?d)\b", r"\1\2", text, flags=re.IGNORECASE)
+
+
+def fix_words(text: str, words: list[str]) -> str:
+    """Repair verbs that run together ("OpenSteam") and the user's own unusual names ("Zorchard")."""
+    text = re.sub(r"\b(open)(?!ing\b|ed\b|er\b|ers\b|s\b|ly\b|gl\b)(\w+)", r"\1 \2", text, flags=re.IGNORECASE)
+    text = fix_verb(text)
+    for word in words:
+        size = len(word.split())
+        parts = text.split()
+        for i in range(len(parts) - size + 1):
+            said = " ".join(parts[i : i + size])
+            bare = said.strip(".,!?")
+            if difflib.SequenceMatcher(None, bare.lower(), word.lower()).ratio() >= 0.8:
+                parts[i : i + size] = said.replace(bare, word).split()
+                text = " ".join(parts)
+                break
+    return text

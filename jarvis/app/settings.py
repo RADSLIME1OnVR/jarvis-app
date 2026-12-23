@@ -1,0 +1,101 @@
+"""What the settings pages show. Everything here is a setting in the config file, which nobody has to open anymore."""
+
+from dataclasses import asdict, dataclass, field
+
+from ..apps import load_config, starter_lines
+from ..brain import KEEP_LOADED
+from ..modes import MODES
+from ..personality import PRESETS
+from ..screen import PLACES, is_tenna
+from ..voice import DEFAULT, DEFAULT_VOLUME, KINDS
+
+
+@dataclass(frozen=True)
+class Setting:
+    name: str
+    label: str
+    help: str = ""
+    kind: str = "switch"  # or "choice", "slider", "text", "long" (several lines) or "list" (with commas)
+    usual: object = True
+    choices: tuple[tuple[str, str], ...] = field(default=())  # value, label
+    other: bool = False  # whether the user can also type something that isn't in the choices
+
+
+OTHERS = tuple((p, p.capitalize()) for p in PRESETS if p not in ("classic", "tenna"))
+PAGES: dict[str, list[Setting]] = {
+    "Look": [
+        Setting("animated", "Show him on the screen", "The panel that pops up while he listens and answers.", usual=False),
+        Setting("place", "Where he appears", kind="choice", usual="bottom", choices=tuple((p, p.capitalize()) for p in PLACES)),
+        Setting("animated_in_games", "Show him in games too", "Uses a little of the graphics card.", usual=False),
+        Setting("blips", "Talking sounds in the Tenna theme"),
+    ],
+    "Voice": [
+        Setting("voice", "Voice", "A new voice is downloaded the first time.", "choice", DEFAULT, tuple((n, f"{n.capitalize()}: {k.about}") for n, k in KINDS.items())),
+        Setting("volume", "Volume", kind="slider", usual=DEFAULT_VOLUME),
+        Setting("robotic", "Robot effect", "Every voice has its own amount until you move this.", "slider", 0.5),
+        Setting("speak", "When he talks", kind="choice", usual="sometimes", choices=(("sometimes", "When there is something to tell"), ("always", "Always, also after typing"), ("never", "Never"))),
+        Setting("conversation", "Keep listening after an answer", "So you can reply without saying his name."),
+        Setting("words", "Unusual names he should recognize", "Put commas between them.", "list", ()),
+    ],
+    "Personality": [
+        Setting("personality", "Jarvis's personality", "Pick one, or describe your own: a tired pirate.", "choice", "classic", (("classic", "Jarvis from Iron Man"), *OTHERS), other=True),
+        Setting("tenna_personality", "Tenna's personality", "Pick one, or describe your own: a tired pirate.", "choice", "tenna", (("tenna", "Tenna from Deltarune"), *OTHERS), other=True),
+        Setting("name", "What he calls you", kind="text", usual=""),
+        Setting("instructions", "Instructions for him", "Added to the ones that come with the theme. Anything he should know about you, or how he should answer.", "long", ""),
+        Setting("ending", "Say this after every answer", kind="text", usual=""),
+    ],
+    "Brain": [
+        Setting("graphics_card", "Use the graphics card", "Lets the brain use it. Without it, answers take longer."),
+        Setting("graphics_card_in_games", "Use the graphics card in games too", "Quicker answers in gaming mode, but your game may stutter while he thinks.", usual=False),
+        Setting("learn", "Learn from chats", "He picks up what you mention, right after you say it. It stays on this PC."),
+        Setting("internet", "Use the internet", "For questions about new things, and the weather."),
+        Setting("sight", "Look at the screen", "Only when you ask about it."),
+        Setting("city", "Your city", "For the weather.", "text", ""),
+        Setting("state", "Your state or country", "In case other places have the same name.", "text", ""),
+        Setting("keep_loaded", "Keep the brain ready for", "Longer means faster answers, but it holds on to memory.", "choice", KEEP_LOADED, (("1m", "1 minute"), ("5m", "5 minutes"), ("10m", "10 minutes"), ("30m", "30 minutes"))),
+    ],
+    "Games": [
+        Setting("automatic", "Turn on gaming mode when a game starts", "Knows Minecraft and games from Steam, Heroic (Epic, GOG, Amazon) and Lutris."),
+        Setting("mode", "Start in", kind="choice", usual="normal", choices=tuple((m, f"{m.capitalize()} mode") for m in MODES)),
+        Setting("ignore", "Games that don't count", "Put commas between them. Bongo Cat never counts.", "list", ()),
+        Setting("clip_key", "Clip key", "The key that \"clip that\" presses. Use the same one as in Medal.", "text", "F8"),
+    ],
+    "Privacy": [
+        Setting("history", "Write down what he heard and answered", "It stays on this PC, and helps to find problems."),
+    ],
+}
+ALL = {s.name: s for page in PAGES.values() for s in page}
+
+
+def pages() -> list[dict]:
+    """The pages as the window wants them, with the values of right now."""
+    config = load_config()
+    homes = {n: section for section, lines in starter_lines().items() for n in lines}
+    hidden = "personality" if is_tenna(config.get("screen", {})) else "tenna_personality"  # only the one of the theme that is on
+    shown = []
+    for title, settings in PAGES.items():
+        rows = []
+        for s in settings:
+            if s.name == hidden:
+                continue
+            value = config.get(homes[s.name], {}).get(s.name, s.usual)
+            if s.kind == "list":
+                value = ", ".join([value] if isinstance(value, str) else map(str, value))
+            elif s.kind == "switch":
+                value = value is not False if s.usual else value is True
+            elif s.kind in ("text", "long"):
+                value = str(value)
+            elif s.kind == "choice":
+                value = str(value)
+                if s.name in ("personality", "tenna_personality") and value.lower() in PRESETS:
+                    value = value.lower()
+            choices = [list(c) for c in s.choices]
+            if s.kind == "choice" and not s.other and value not in [c[0] for c in choices]:
+                choices.append([value, value])  # something the user wrote in the file by hand
+            rows.append(asdict(s) | {"value": value, "choices": choices, "usual": None})
+        shown.append({"title": title, "rows": rows})
+    return shown
+
+
+def theme() -> str:
+    return "tenna" if is_tenna(load_config().get("screen", {})) else "jarvis"

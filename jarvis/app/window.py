@@ -1,0 +1,516 @@
+"""The window itself. It only shows things and passes on clicks; the listening Jarvis is a program of its own."""
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")  # the window brings its own looks
+if sys.platform != "win32":
+    os.environ.setdefault("QT_QPA_PLATFORMTHEME", "xdgdesktopportal")  # KDE's own file picker
+
+from PySide6.QtCore import Property, QObject, QProcess, QProcessEnvironment, QTimer, QUrl, Signal, Slot
+from PySide6.QtGui import QDesktopServices, QGuiApplication, QIcon
+from PySide6.QtQml import QQmlApplicationEngine
+
+from .. import blips, history, mute, routines, state
+from ..apps import CONFIG, edit_config, load_config, set_setting
+from ..brain import SAVED, saved_model
+from ..main import usual_personality
+from ..memory import ChatMemory, Memory
+from ..personality import CLASSIC, TENNA
+from ..pc import DATA_HOME, WINDOWS
+from ..process import open_detached
+from ..screen import poses
+from ..update import undo_possible, version
+from . import places, settings
+
+HERE = Path(__file__).parent
+OUTPUT = history.LOG.with_name("output.log")  # what the terminal would show
+ASKED = DATA_HOME / "jarvis" / "asked"  # there once the user was asked how he should act
+TABLES = ("aliases", "routines", "when_playing")
+TERMINALS = (["kitty"], ["konsole", "-e"], ["alacritty", "-e"], ["foot"], ["xterm", "-e"])
+
+
+class Bridge(QObject):
+    news = Signal()  # what Jarvis is doing changed
+    learned = Signal()  # his memory changed
+    changed = Signal()  # a setting changed
+    said = Signal(str, arguments=["text"])  # something to tell the user at the bottom of the window
+    answered = Signal(str, str, arguments=["command", "answer"])  # for a typed command
+    setupNews = Signal()
+    updated = Signal(bool, str, arguments=["worked", "text"])
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._news: dict = {}
+        self._known: tuple = ()
+        self._memory, self._chat = Memory(), ChatMemory()
+        self._starting: subprocess.Popen | None = None
+        self._jobs: set[QProcess] = set()
+        self._brain_check = ""
+        self._checking = self._check_again = False
+        self._setup = {"running": False, "part": 0.0, "text": "", "problem": "", "pc": ""}
+        self._start_again = False
+        self._timer = QTimer(self, interval=250)
+        self._timer.timeout.connect(self._look)
+        self._timer.start()
+        self._look()
+
+    # ---- what he is doing
+
+    def _look(self) -> None:
+        if (known := (self.facts, self.chatNotes)) != self._known:  # he learns while the window is open
+            self._known = known
+            self.learned.emit()
+        now = state.read() or {}
+        now["running"] = bool(now)
+        if self._starting:
+            if now.get("ready"):
+                self._starting = None
+            elif self._starting.poll() is not None:
+                self._starting = None
+                self.said.emit(self._last_words())
+        if self._start_again and not now["running"] and not self._starting:
+            self._start_again = False
+            QTimer.singleShot(0, self.start)
+        now["starting"] = self._starting is not None
+        if now != self._news:
+            self._news = now
+            self.news.emit()
+
+    @staticmethod
+    def _last_words() -> str:
+        try:
+            lines = [line for line in OUTPUT.read_text(errors="replace").splitlines() if line.strip()]
+        except OSError:
+            lines = []
+        return lines[-1] if lines else "Jarvis stopped before he was ready."
+
+    @Property("QVariantMap", notify=news)
+    def status(self) -> dict:
+        return self._news
+
+    @Slot(bool)
+    def visibleNow(self, visible: bool) -> None:
+        """Nobody has to look at his state while the window is hidden."""
+        self._timer.start() if visible else self._timer.stop()
+
+    @Slot(str)
+    def start(self, mode: str = "") -> None:
+        if self._news.get("running") or self._starting:
+            return
+        OUTPUT.parent.mkdir(parents=True, exist_ok=True)
+        with OUTPUT.open("w") as output:
+            OUTPUT.chmod(0o600)
+            self._starting = subprocess.Popen(
+                places.command("listen", *([mode] if mode else [])),
+                stdin=subprocess.DEVNULL, stdout=output, stderr=output, start_new_session=True, env=places.environment(), cwd=Path.home(),
+            )  # fmt: skip
+        self._look()
+
+    @Slot()
+    def stop(self) -> None:
+        if not mute.stop_running() and self._starting:
+            self._starting.terminate()
+
+    @Slot()
+    def toggleMute(self) -> None:
+        mute.press_mute()
+
+    @Slot(bool)
+    def gaming(self, wanted: bool) -> None:
+        mute.switch_running("gaming" if wanted else "normal")
+
+    # ---- running another part of the program without freezing the window
+
+    def _run(self, words: list[str], done, each_line=None) -> None:
+        job = QProcess(self)
+        surroundings = QProcessEnvironment()
+        for name, value in (places.environment() | {"GIT_TERMINAL_PROMPT": "0"}).items():
+            surroundings.insert(name, value)
+        job.setProcessEnvironment(surroundings)
+        job.setWorkingDirectory(str(Path.home()))
+        job.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
+        self._jobs.add(job)
+
+        def finished(*_) -> None:
+            if job in self._jobs:
+                self._jobs.discard(job)
+                done(job.exitCode() == 0 and job.error() != QProcess.ProcessError.FailedToStart, bytes(job.readAll()).decode(errors="replace").strip())
+                job.deleteLater()
+
+        def lines() -> None:
+            while job.canReadLine():
+                each_line(bytes(job.readLine()).decode(errors="replace").strip())
+
+        if each_line:
+            job.readyRead.connect(lines)
+        job.finished.connect(finished)
+        job.errorOccurred.connect(lambda error: finished() if error == QProcess.ProcessError.FailedToStart else None)
+        program, *rest = places.command(*words)
+        job.start(program, rest)
+
+    @Slot(str)
+    def command(self, text: str) -> None:
+        if text.strip():
+            self._run(["do", "--", text.strip()], lambda _, answer: self.answered.emit(text.strip(), answer or "Done."))
+
+    @Slot()
+    def update(self) -> None:
+        self._run(["update"], lambda worked, text: self._after_update(worked, text))
+
+    @Slot()
+    def undoUpdate(self) -> None:
+        self._run(["update", "--undo"], lambda worked, text: self._after_update(worked, text))
+
+    def _after_update(self, worked: bool, text: str) -> None:
+        self.updated.emit(worked, text.splitlines()[-1] if text else "That didn't work.")
+        self.changed.emit()
+
+    @Slot()
+    def restart(self) -> None:
+        """Start the newest version: of the listener, if he was on, and of this window."""
+        was_on = self._news.get("running")
+        if was_on:
+            mute.stop_running()
+        if WINDOWS:
+            from ..windows.places import start_again
+
+            start_again(["listen"] if was_on else None, ["app"])
+            QGuiApplication.quit()
+            return
+        words = " ".join(f"'{w}'" for w in places.command("listen"))
+        window = " ".join(f"'{w}'" for w in places.command("app"))
+        subprocess.Popen(
+            ["sh", "-c", f"sleep 1.5; {f'{words} >/dev/null 2>&1 &' if was_on else ''} exec {window}"],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True, env=places.environment(), cwd=Path.home(),
+        )  # fmt: skip
+        QGuiApplication.quit()
+
+    # ---- settings
+
+    def _try(self, do) -> bool:
+        try:
+            text = do()
+        except (RuntimeError, OSError) as error:
+            self.said.emit(str(error))
+            self.changed.emit()  # back to what it was
+            return False
+        if isinstance(text, str):
+            self.said.emit(text)
+        self.changed.emit()
+        return True
+
+    @Property("QVariantList", notify=changed)
+    def pages(self) -> list:
+        try:
+            return settings.pages()
+        except RuntimeError as error:
+            QTimer.singleShot(0, lambda: self.said.emit(str(error)))
+            return []
+
+    @Property(str, notify=changed)
+    def theme(self) -> str:
+        try:
+            return settings.theme()
+        except RuntimeError:
+            return "tenna"
+
+    @Property(str, notify=changed)
+    def themeInstructions(self) -> str:
+        """How the theme makes him act, unless the user picked something else."""
+        try:
+            now = usual_personality()
+        except RuntimeError:
+            now = CLASSIC
+        return {TENNA: "Act like Tenna from Deltarune.", CLASSIC: "Act like Jarvis from Iron Man."}.get(now, f"You picked your own: {now.name}.")
+
+    @Property("QVariantMap", notify=changed)
+    def pictures(self) -> dict:
+        return poses.poses()
+
+    @Slot(str, "QVariant")
+    def set(self, name: str, value: object) -> None:
+        if isinstance(value, bool):
+            value = str(value).lower()
+        elif isinstance(value, float):
+            value = f"{value:.2f}"
+        if self._try(lambda: set_setting(name, str(value).strip()) and None) and name == "graphics_card":
+            self.checkBrain()  # the switch alone can't put it on the card, so say where it really runs
+
+    @Slot(str)
+    def becomes(self, theme: str) -> None:
+        """The whole theme: his look, his voice and his character."""
+
+        def change() -> None:
+            set_setting("theme", theme)
+            set_setting("animated", "true")
+            if theme == "tenna":
+                set_setting("voice", "blips")
+
+        self._try(change)
+
+    @Slot(str, result="QVariantList")
+    def table(self, section: str) -> list:
+        """The user's own words for things, as rows of a name and what it stands for."""
+        try:
+            entries = routines.routines() if section == "routines" else load_config().get(section, {}) if section in TABLES else {}
+        except RuntimeError:
+            return []
+        return [[name, value if isinstance(value, str) else ", ".join(map(str, value))] for name, value in entries.items()]
+
+    @Slot(str, str, str)
+    def saveRow(self, section: str, name: str, words: str) -> None:
+        steps = [w.strip() for w in words.split(",") if w.strip()]
+        name = " ".join(name.replace('"', "").replace("\\", "").split())
+        if section in TABLES and name and steps:
+            self._try(lambda: routines.save(section, name, steps))
+
+    @Slot(str, str)
+    def removeRow(self, section: str, name: str) -> None:
+        # An empty list turns off a routine that he knows by himself.
+        if section in TABLES:
+            self._try(lambda: routines.save(section, name, [] if section == "routines" and name in routines.DEFAULTS else None))
+
+    @Slot()
+    def openConfig(self) -> None:
+        self._try(edit_config)
+
+    # ---- his own sounds and pictures
+
+    @Slot(QUrl)
+    def useSounds(self, file: QUrl) -> None:
+        self._try(lambda: blips.install(Path(file.toLocalFile())))
+
+    @Slot(QUrl)
+    def usePictures(self, file: QUrl) -> None:
+        self._try(lambda: self._look_again(poses.install(Path(file.toLocalFile()))))
+
+    @Slot()
+    def usualSounds(self) -> None:
+        self._try(blips.remove)
+
+    @Slot()
+    def usualPictures(self) -> None:
+        self._try(lambda: self._look_again(poses.remove()))
+
+    @staticmethod
+    def _look_again(text: str) -> str:
+        if CONFIG.exists():
+            CONFIG.touch()  # so a running Jarvis looks again with the next command
+        return text
+
+    # ---- memory and brain
+
+    @Property("QVariantList", notify=learned)
+    def facts(self) -> list:
+        return [fact["fact"] for fact in self._memory.all()]
+
+    @Property("QVariantList", notify=learned)
+    def chatNotes(self) -> list:
+        """What he only remembers during this chat."""
+        return [fact["fact"] for fact in self._chat.all()]
+
+    @Slot(str)
+    def remember(self, fact: str) -> None:
+        if fact.strip():
+            self._try(lambda: self._memory.add(fact.strip(), told=True) and None)
+            self._look()
+
+    @Slot(int, str)
+    def forget(self, place: int, fact: str) -> None:
+        self._forget(self._memory, place, fact)
+
+    @Slot(int, str)
+    def forgetNote(self, place: int, fact: str) -> None:
+        self._forget(self._chat, place, fact)
+
+    @Slot(int, str)
+    def keepNote(self, place: int, fact: str) -> None:
+        """Make something from this chat an important memory."""
+        self._memory.add(fact, told=True)
+        self._forget(self._chat, place, fact)
+
+    def _forget(self, memory: Memory, place: int, fact: str) -> None:
+        facts = memory.all()
+        if place < len(facts) and facts[place]["fact"] == fact:  # he may have learned something since the list was drawn
+            memory.remove(place + 1)
+        self._look()
+
+    @Property(str, notify=changed)
+    def brain(self) -> str:
+        return saved_model() or ""
+
+    @Slot()
+    def setUpBrain(self) -> None:
+        """Installing needs a password and a few answers, so it happens in a terminal."""
+        import shutil
+
+        if WINDOWS:
+            if self.brain:
+                from ..windows.places import in_terminal
+
+                in_terminal("brain")
+            else:
+                self.setUp()
+            return
+        terminal = next((t for t in TERMINALS if shutil.which(t[0])), None)
+        if not terminal:
+            self.said.emit("I found no terminal. Open one and run: jarvis brain")
+            return
+        words = " ".join(f"'{w}'" for w in places.command("brain"))
+        open_detached([*terminal, "sh", "-c", f"{words}; echo; echo 'You can close this window.'; read _"])
+
+    @Property(bool, notify=changed)
+    def needsSetup(self) -> bool:
+        """On Windows one button gets everything. On Linux that needs a password, so it happens in a terminal."""
+        if not WINDOWS or self.brain:
+            return False
+        from ..windows.set_up import DONE
+
+        return not DONE.exists()
+
+    @Property("QVariantMap", notify=setupNews)
+    def setup(self) -> dict:
+        return self._setup
+
+    def _setup_is(self, **news: object) -> None:
+        self._setup = self._setup | news
+        self.setupNews.emit()
+
+    @Slot()
+    def setUp(self) -> None:
+        if self._setup["running"]:
+            return
+        last = ""
+
+        def line(text: str) -> None:
+            nonlocal last
+            part, tab, words = text.partition("\t")
+            if tab and part.replace(".", "", 1).isdigit():
+                self._setup_is(part=float(part), text=words)
+            elif part == "pc":
+                self._setup_is(pc=words)
+            elif text:
+                last = text
+
+        def done(worked: bool, rest: str) -> None:
+            problem = "" if worked else (rest.splitlines() or [last])[-1] or "The setup stopped early."
+            self._setup_is(running=False, problem=problem)
+            self.changed.emit()
+            if worked:
+                mute.stop_running()  # he only finds his brain when he starts
+                self._start_again = True
+
+        self._setup_is(running=True, part=0.0, text="Getting ready...", problem="")
+        self._run(["get-ready"], done, line)
+
+    @Property(bool, notify=changed)
+    def asksHowToAct(self) -> bool:
+        """Once, as soon as he has a brain that can follow it."""
+        try:
+            return bool(self.brain) and not ASKED.exists() and not load_config().get("brain", {}).get("instructions")
+        except RuntimeError:
+            return False
+
+    @Slot(str)
+    def actLike(self, words: str) -> None:
+        """What the user typed, or nothing if he is fine as he is."""
+
+        def keep() -> str | None:
+            if wanted:
+                set_setting("instructions", wanted)
+            ASKED.parent.mkdir(parents=True, exist_ok=True)
+            ASKED.touch()
+            return "Got it. He does that from your next command. You can change it on the Personality page." if wanted else None
+
+        wanted = " ".join(words.split())
+        self._try(keep)
+
+    @Slot()
+    def skipSetup(self) -> None:
+        from ..windows.set_up import DONE
+
+        DONE.parent.mkdir(parents=True, exist_ok=True)
+        DONE.touch()
+        self.changed.emit()
+
+    @Property(str, notify=changed)
+    def brainCheck(self) -> str:
+        return self._brain_check
+
+    @Slot()
+    def checkBrain(self) -> None:
+        """Ask the brain something, and see whether it runs on the graphics card."""
+        if not self.brain or self._checking:
+            self._check_again = self._checking
+            return
+
+        def done(_, answer: str) -> None:
+            self._checking = False
+            if self._check_again:  # the switch was flipped once more in the meantime
+                self._check_again = False
+                self.checkBrain()
+                return
+            self._brain_check = answer.splitlines()[-1] if answer else "I couldn't check the brain."
+            self.changed.emit()
+
+        self._checking, self._brain_check = True, "Checking where the brain runs..."
+        self.changed.emit()
+        self._run(["do", "--", "how is your brain"], done)
+
+    @Slot()
+    def brainOff(self) -> None:
+        self._try(lambda: SAVED.unlink(missing_ok=True))
+
+    # ---- the app
+
+    @Property(str, constant=True)
+    def version(self) -> str:
+        return version()
+
+    @Property(bool, notify=changed)
+    def canUndo(self) -> bool:
+        return undo_possible()
+
+    @Property(bool, notify=changed)
+    def inMenu(self) -> bool:
+        return places.in_menu()
+
+    @Slot()
+    def addToMenu(self) -> None:
+        self._try(places.add_to_menu)
+
+    @Property(bool, notify=changed)
+    def startsWithPc(self) -> bool:
+        return places.starts_with_pc()
+
+    @Slot(bool)
+    def startWithPc(self, wanted: bool) -> None:
+        self._try(lambda: places.start_with_pc(wanted))
+
+    @Slot(result=str)
+    def past(self) -> str:
+        return history.recent(60)
+
+    @Slot(str)
+    def openPage(self, address: str) -> None:
+        QDesktopServices.openUrl(QUrl(address))
+
+
+def run() -> int:
+    app = QGuiApplication(sys.argv[:1])
+    app.setApplicationName("Jarvis")
+    app.setDesktopFileName(places.ID)
+    app.setWindowIcon(QIcon(str(HERE / "icon.svg")))
+    bridge = Bridge()
+    engine = QQmlApplicationEngine()
+    engine.rootContext().setContextProperty("jarvis", bridge)
+    engine.rootContext().setContextProperty("startPage", int(os.environ.get("JARVIS_PAGE", "0")))
+    engine.load(QUrl.fromLocalFile(str(HERE / "Main.qml")))
+    if not engine.rootObjects():
+        return 1
+    code = app.exec()
+    del engine  # before the bridge that it still talks to
+    return code
