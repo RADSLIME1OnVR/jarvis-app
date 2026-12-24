@@ -147,6 +147,7 @@ Experimental (new, may still change; each has a switch on the Experimental page)
 - Game news: "what's new in Terraria?" reads the latest announcement for an installed Steam game.
 - Clocks: "what time is it in Tokyo?", "start a stopwatch", "stop the stopwatch"
 - Study: "quiz me on my history notes" asks five questions from a document in Downloads, Documents or Desktop, or from your library, and checks your answers. It needs the brain, and he can make mistakes.
+- YouTube: "learn what I like from my YouTube" (or "from my YouTube history", or "my subscriptions"). He opens the page in your browser, scrolls through it, reads the titles and tells you what he thinks you are into. Only if you say yes does he remember it, on the Memory page. It takes half a minute or more, needs the brain, and works best if you are signed in to YouTube.
 - Breaks: pick how long you want to play before he suggests one. Off until you choose a time.
 - Screen time: "what's my screen time today?", "how long did I use Discord this week?" Off until you turn it on. He writes down only the names of the apps, on this PC, and deletes them after 30 days.
 

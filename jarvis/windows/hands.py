@@ -39,8 +39,11 @@ def _automation():
         raise Out("Windows doesn't let me see the buttons in apps.") from error
 
 
-def look() -> tuple[str, list[Control], str]:
-    """The title of the window in use, what can be used in it, and the other words in it."""
+def look(whole: bool = False) -> tuple[str, list[Control], str]:
+    """The title of the window in use, what can be used in it, and the other words in it.
+
+    What is further down the page is always there, so whole changes nothing.
+    """
     window = api.active()
     if not window:
         return "", [], ""

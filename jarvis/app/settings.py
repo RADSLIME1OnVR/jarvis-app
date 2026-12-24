@@ -92,6 +92,7 @@ PAGES: dict[str, list[Setting]] = {
         Setting("game_news", "Game news", "\"What's new in Terraria?\" For your installed Steam games. Steam gets the game's number."),
         Setting("clocks", "World clock and stopwatch", "\"What time is it in Tokyo?\", \"start a stopwatch\"."),
         Setting("quiz", "Quiz me on my notes", "\"Quiz me on my history notes\". He reads the document on this PC, asks five questions and checks your answers. Needs the brain."),
+        Setting("youtube_taste", "Get to know me from YouTube", "\"Learn what I like from my YouTube\", or from your YouTube history. He opens the page, reads the titles and tells you what he thinks. He only remembers it if you say yes, and it stays on this PC. Needs the brain."),
         Setting("break_every", "Remind me to take a break from games", "He speaks up in gaming mode too, but not in focus mode.", "choice", "0", (("0", "Never"), ("30", "Every 30 minutes"), ("60", "Every hour"), ("90", "Every hour and a half"), ("120", "Every 2 hours"))),
         Setting("screen_time", "Screen time", "\"What's my screen time today?\", \"how long did I use Discord this week?\" He writes down the names of the apps you use, only on this PC, for 30 days.", usual=False),
     ],

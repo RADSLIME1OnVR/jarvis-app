@@ -2,7 +2,7 @@
 
 import re
 
-from . import aloud, clocks, countdown, dictation, downloads, finder, gamenews, lists, maths, notes, picks, quiz, screentime
+from . import aloud, clocks, countdown, dictation, downloads, feed, finder, gamenews, lists, maths, notes, picks, quiz, screentime
 from .apps import load_config, normalize
 from .commands import WAKE, Reply, strip_wake_word
 
@@ -37,15 +37,17 @@ def handle_experimental(text: str, brain=None) -> Reply | None:
         if reply := gamenews.handle(command, said, brain):
             return reply
     if quiz.START.match(command) and is_on("quiz"):
-        return _with_brain(command, said, brain)
+        return _with_brain(quiz.handle, command, said, brain)
+    if feed.START.match(command) and is_on("youtube_taste"):
+        return _with_brain(feed.handle, command, said, brain)
     return None
 
 
-def _with_brain(command: str, said: str, brain) -> Reply | None:
+def _with_brain(handle, command: str, said: str, brain) -> Reply | None:
     from .brain import NoBrain
 
     try:
-        return quiz.handle(command, said, brain)
+        return handle(command, said, brain)
     except NoBrain as error:
         print(f"The brain didn't work: {error}", flush=True)
         return Reply("My brain didn't answer. Ask me how my brain is.")

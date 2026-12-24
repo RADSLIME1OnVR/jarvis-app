@@ -146,8 +146,11 @@ def _window(bus: Bus, title: str, pid: int, until: float) -> tuple[tuple[str, st
     return found[0][:2] if found else None
 
 
-def look() -> tuple[str, list[Control], str]:
-    """The title of the window in use, what can be used in it, and the other words in it."""
+def look(whole: bool = False) -> tuple[str, list[Control], str]:
+    """The title of the window in use, what can be used in it, and the other words in it.
+
+    whole also takes what is further down the page.
+    """
     title, pid = _in_use()
     with Bus() as bus:
         end = time.monotonic() + (PATIENCE if bus.woke else 0.5)
@@ -161,7 +164,7 @@ def look() -> tuple[str, list[Control], str]:
             seen.update(level)
             following = []
             for node, role, name, state, children in _look(bus, level, until):
-                if node != window[0] and not _has(state, SHOWING) and role not in IN_MENUS:
+                if node != window[0] and not whole and not _has(state, SHOWING) and role not in IN_MENUS:
                     continue
                 kind = KINDS.get(role, "")
                 if kind == "box" and not (_has(state, EDITABLE) or role in (79, 52)):

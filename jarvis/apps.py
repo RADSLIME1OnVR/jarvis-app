@@ -192,6 +192,7 @@ STARTER_CONFIG = GUIDE + """
 # game_news = false        # no "what's new in Terraria?"
 # quiz = false             # no "quiz me on my history notes"
 # break_every = 60         # minutes in a game before he suggests a break
+# youtube_taste = false     # no "learn what I like from my YouTube"
 # screen_time = true       # count how long you use each app, for "what's my screen time today?"
 
 [extras]

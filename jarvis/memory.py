@@ -3,7 +3,8 @@
 Important memories last. The memory of a chat holds what only matters now, and is gone half an hour after the last words.
 
 Facts come from the user's own words only: things they ask him to remember, and things they mention while
-chatting. Web pages, the screen and Jarvis's own answers never get in here.
+chatting. Web pages, the screen and Jarvis's own answers never get in here, except for the interests from their
+YouTube page (feed.py), and only after they heard them and said yes.
 """
 
 import json

@@ -22,7 +22,7 @@ from .gamefiles import handle_game_files, press
 from .hearing import names_here, repair
 from .history import note, note_error, recent
 from .memory import Memory, handle_memory, is_memory_question
-from . import ask, briefing, captures, chat, clipboard, clips, diagnostics, dictation, documents, downloads, endings, experimental, focusing, followup, hands, library, party, plugins, routines, screen, screentime, sessions, sight, state, tasks, timers, workspaces
+from . import ask, briefing, captures, chat, clipboard, clips, diagnostics, dictation, documents, downloads, endings, experimental, feed, focusing, followup, hands, library, party, plugins, routines, screen, screentime, sessions, sight, state, tasks, timers, workspaces
 from .pc import WINDOWS
 from .playlists import handle_playlists
 from .playtime import handle_playtime
@@ -543,7 +543,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         say(words)
         speak(words, True)
 
-    downloads.tell = speak_up
+    downloads.tell = feed.tell = speak_up
 
     def _switch_for_game(game: str | None) -> None:
         nonlocal automatic
@@ -579,7 +579,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         command = strip_wake_word(text)
         return bool(
             is_where_question(command) or is_brain_check(text) or is_memory_question(text) or is_clip(text) or is_goodbye(text) or is_shut_down(text)
-            or clipboard.is_short(command) or workspaces.is_about(command) or timers.is_complete(command) or plugins.is_about(command) or tasks.is_about(command) or library.is_about(command) or clips.is_about(command) or press(command) or hands.is_about(command) or diagnostics.is_about(command) or followup.is_result(command) or followup.is_full_screen(command)
+            or clipboard.is_short(command) or workspaces.is_about(command) or timers.is_complete(command) or plugins.is_about(command) or tasks.is_about(command) or library.is_about(command) or clips.is_about(command) or press(command) or hands.is_about(command) or feed.is_about(command) or diagnostics.is_about(command) or followup.is_result(command) or followup.is_full_screen(command)
             or requested_mode(text) or screen.requested(text) is not None or screen.requested_theme(text) or requested_voice(command) or wanted_personality(text)
         )  # fmt: skip
 

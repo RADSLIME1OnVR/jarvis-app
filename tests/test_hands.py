@@ -24,7 +24,7 @@ class Desk:
             )
         ]  # fmt: skip
 
-    def look(self):
+    def look(self, whole=False):
         return self.title, self.controls, self.texts
 
     def press(self, control):
