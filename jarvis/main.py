@@ -22,7 +22,7 @@ from .gamefiles import handle_game_files, press
 from .hearing import FIXED, names_here, repair
 from .history import note, note_error, recent
 from .memory import Memory, handle_memory, is_memory_question
-from . import ask, briefing, captures, careful, casual, chat, clipboard, clips, clocks, diagnostics, dictation, documents, downloads, endings, experimental, feed, focusing, followup, hands, library, notes, party, plugins, routines, screen, screentime, sessions, sight, state, tasks, timers, workspaces
+from . import ask, briefing, captures, careful, casual, chat, clipboard, clips, clocks, diagnostics, dictation, documents, downloads, endings, experimental, feed, filming, focusing, followup, hands, library, notes, notices, party, plugins, routines, screen, screentime, seasons, sessions, sight, state, tasks, timers, workspaces
 from .pc import WINDOWS
 from .playlists import handle_playlists
 from .playtime import handle_playtime
@@ -121,6 +121,8 @@ def _respond(text: str, brain, searcher: Callable[..., str | None]) -> Reply:
     if reply := party.handle_party(text, brain):  # first, because an answer in a game can look like anything
         return reply
     if reply := experimental.handle_experimental(text, brain):
+        return reply
+    if reply := seasons.handle(normalize(strip_wake_word(text) or text)):
         return reply
     if reply := timers.handle_timers(text):
         return reply
@@ -482,6 +484,8 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
                 brain.history.clear()  # the theme changed, and he would copy how the other one talked
             brain.follow(current)
         show_panel()
+        if microphone:
+            notices.start()
         say(f"I loaded your new settings. Personality: {personality.name}.")
         print(config_hints(), end="", flush=True)
 
@@ -511,7 +515,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
     if problem := show_panel():
         say(problem)
     if current.talkative:
-        hello = f"{greeting(user_name())} {personality.greeting}".strip()
+        hello = " ".join(filter(None, (greeting(user_name()), seasons.greeting(), personality.greeting)))
         if speak.blips_only():
             say(hello)
         speak(hello, True)
@@ -572,7 +576,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         say(words)
         speak(words, True)
 
-    downloads.tell = feed.tell = speak_up
+    downloads.tell = feed.tell = notices.tell = speak_up
 
     def _switch_for_game(game: str | None) -> None:
         nonlocal automatic
@@ -598,21 +602,22 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         state.tell(ready=True, gaming=current is GAMING)
         watch(game_changed, game_closed)
         timers.watch(time_is_up)
+        notices.start()
         screentime.watch(speak_up, installed)
         if focusing.is_on():  # from before a restart
             focusing.hold_notifications()
         atexit.register(lambda: captures.stop() if captures.recording_here else None)
 
     def just_a_word(text: str, ago: float) -> str:
-        """What counts without his name: "stop" for a stopwatch or an alarm."""
+        """What counts without his name: "stop" for a stopwatch or an alarm, "that was funny" while recording, and "no, I said ..."."""
         command = normalize(text)
         if timers.bell.ringing() and clocks.BARE_STOP.match(command):
             timers.bell.stop()
             return ""
-        return clocks.just_stop(text, ago) or careful.just_no(text)
+        return clocks.just_stop(text, ago) or filming.just_mark(command) or careful.just_no(text)
 
     ears.unnamed = just_a_word
-    ears.expects_word = lambda: clocks.running() or timers.bell.ringing() or careful.may_correct()
+    ears.expects_word = lambda: clocks.running() or timers.bell.ringing() or filming.running() or careful.may_correct()
 
     def simple(text: str) -> bool:
         """Whether this is one of the commands with their own words."""

@@ -156,6 +156,10 @@ Experimental (new, may still change; each has a switch on the Experimental page)
 - Files: "find my file called castle", "find the video named boss fight in downloads". He asks before he opens it. For programs he only opens the folder.
 - Game news: "what's new in Terraria?" reads the latest announcement for an installed Steam game.
 - Clocks: "what time is it in Tokyo?", "start a stopwatch", and then just "stop", without his name
+- Game coach: "I'm stuck" or "give me a hint". He looks at your screen, looks the spot up and gives a small hint without spoilers. "Another hint" gives a clearer one, and "I give up" the solution. It needs the brain, and he can be wrong.
+- Notifications (Linux): "who just messaged me?", "what did Robin say?", "what did I miss?" He keeps the notifications that came in while he was on, in memory only, and never writes them down. "Tell me when Robin messages me" speaks up once, and "read my new messages out loud" does it for all of them, until "stop reading my messages".
+- Recording helper: "start recording" uses OBS if it is installed. The first time he asks before he turns on OBS's WebSocket server, which lets programs with its password control OBS. Say "that was funny" while recording, without his name, and he writes the time into a text file next to the video. "Title ideas for my video about a boss fight" needs the brain.
+- Batteries: "how much battery does my controller have?", for devices that tell the PC. "Log out" and "empty the trash" ask first.
 - Study: "quiz me on my history notes" asks five questions from a document in Downloads, Documents or Desktop, or from your library, and checks your answers. It needs the brain, and he can make mistakes.
 - YouTube: "learn what I like from my YouTube" (or "from my YouTube history", or "my subscriptions"). He opens the page in your browser, scrolls through it, reads the titles and tells you what he thinks you are into. Only if you say yes does he remember it, on the Memory page. It takes half a minute or more, needs the brain, and works best if you are signed in to YouTube.
 - "What should I watch?" picks something he learned from your YouTube, and brings it up there if you say yes.
@@ -215,6 +219,10 @@ Jarvis can also type into the window you are using (KDE Plasma 6.8 or newer):
 - "Hey Jarvis, press enter"
 
 It only presses Enter when you ask. Check which window is active first, because pressing Enter in a terminal runs the command.
+
+### When he says something odd
+
+Say "Jarvis, that was weird", or press the button on the Chat page. He saves the last six messages in a file on this PC. "Copy odd chats" on the Chat page copies all of them at once, so you can paste them to whoever works on him. Look through them first, because they are your words.
 
 ### When he hears you wrong
 
@@ -393,6 +401,14 @@ Without pictures of his own, he is the drawing made for this project. To use oth
 The host and the text box are original drawings made for this project. The letters are the free font VT323. Deltarune and Tenna belong to Toby Fox. This is a fan tribute and contains nothing from the game. Ultron's face is our own drawing too, and his voice is a changed free voice, not the actor's. Ultron and Iron Man belong to Marvel.
 
 It uses Qt, which comes with KDE Plasma. If something is missing, run `sudo pacman -S --needed qt6-declarative layer-shell-qt`.
+
+## Seasons
+
+At Christmas, New Year, Valentine's Day, Easter, Halloween and in every season, his screen and the home page of the app are decorated, he is in the mood for it, and he counts the days. "Tell me a Christmas joke" works too. "Turn off the decorations", or "put up the Halloween decorations" in the middle of summer. The setting is "Seasonal decorations" on the Look page.
+
+## Moving to a new PC
+
+On the Updates page, "Save a backup..." makes one file with his settings, what he remembers, your lists, workspaces, timers, corrections, Tenna pictures, sounds and plugins. "Jarvis, make a backup" puts one in Documents. Install him on the other PC, and press "Load a backup..." there. It works between Linux and Windows. Plugins come along turned off, because they can do anything. "Undo loading" brings back what was there before. Nothing goes online, and the file holds personal things, so keep it to yourself.
 
 ## His voice
 

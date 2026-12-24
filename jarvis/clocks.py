@@ -23,7 +23,7 @@ ALSO = {
     "india": "Asia/Kolkata", "mumbai": "Asia/Kolkata", "delhi": "Asia/Kolkata", "new delhi": "Asia/Kolkata", "philippines": "Asia/Manila", "the philippines": "Asia/Manila", "dubai": "Asia/Dubai",
     "uk": "Europe/London", "the uk": "Europe/London", "england": "Europe/London", "britain": "Europe/London", "scotland": "Europe/London", "wales": "Europe/London", "ireland": "Europe/Dublin", "france": "Europe/Paris", "germany": "Europe/Berlin", "munich": "Europe/Berlin",
     "spain": "Europe/Madrid", "italy": "Europe/Rome", "netherlands": "Europe/Amsterdam", "the netherlands": "Europe/Amsterdam", "poland": "Europe/Warsaw", "sweden": "Europe/Stockholm", "norway": "Europe/Oslo", "finland": "Europe/Helsinki", "greece": "Europe/Athens", "ukraine": "Europe/Kyiv",
-    "new york city": "America/New_York", "florida": "America/New_York", "miami": "America/New_York", "boston": "America/New_York", "atlanta": "America/New_York", "texas": "US/Central", "dallas": "US/Central", "houston": "US/Central",
+    "new york city": "America/New_York", "florida": "America/New_York", "miami": "America/New_York", "boston": "America/New_York", "atlanta": "America/New_York", "texas": "America/Winnipeg", "dallas": "America/Winnipeg", "houston": "America/Winnipeg",
     "california": "America/Los_Angeles", "san francisco": "America/Los_Angeles", "seattle": "America/Los_Angeles", "las vegas": "America/Los_Angeles", "hawaii": "Pacific/Honolulu", "alaska": "America/Anchorage", "new zealand": "Pacific/Auckland",
 }  # fmt: skip
 

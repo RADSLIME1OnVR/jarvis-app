@@ -82,6 +82,14 @@ def theme_on(settings: dict) -> str:
     return theme_in(settings) if "theme" in settings or settings.get("animated") is True else "jarvis"
 
 
+def _season() -> dict[str, str]:
+    """What the panel needs to know about the time of the year."""
+    from .. import seasons
+
+    name = seasons.now()
+    return {"season": name, "sign": seasons.SEASONS[name].sign if name else ""}
+
+
 class Screen:
     def __init__(self, problem: Callable[[str], None] = print) -> None:
         self.problem = problem
@@ -148,7 +156,7 @@ class Screen:
 
     def _write(self, **news: str) -> None:
         with self.lock:
-            self.news |= news | {"number": self.news["number"] + 1}
+            self.news |= news | _season() | {"number": self.news["number"] + 1}
             self.told = time.monotonic()
             new = NEWS.with_suffix(".new")
             new.unlink(missing_ok=True)

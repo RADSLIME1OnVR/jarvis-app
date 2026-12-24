@@ -5,6 +5,7 @@ import subprocess
 import sys
 import threading
 import time
+from datetime import date
 from pathlib import Path
 
 os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")  # the window brings its own looks
@@ -15,7 +16,7 @@ from PySide6.QtCore import Property, QObject, QProcess, QProcessEnvironment, QTi
 from PySide6.QtGui import QDesktopServices, QGuiApplication, QIcon
 from PySide6.QtQml import QQmlApplicationEngine
 
-from .. import blips, chat, history, mute, plugins, routines, state
+from .. import backup, blips, chat, history, mute, odd, plugins, routines, seasons, state
 from ..apps import CONFIG, edit_config, load_config, set_setting
 from ..brain import SAVED, saved_model
 from ..memory import ChatMemory, Memory
@@ -191,6 +192,33 @@ class Bridge(QObject):
         self.updated.emit(worked, text.splitlines()[-1] if text else "That didn't work.")
         self.changed.emit()
 
+    @Slot(QUrl)
+    def saveBackup(self, file: QUrl) -> None:
+        path = Path(file.toLocalFile())
+        self._try(lambda: backup.save(path if path.suffix.lower() == ".zip" else path.with_name(path.name + ".zip")))
+
+    @Slot(QUrl)
+    def loadBackup(self, file: QUrl) -> None:
+        self._swap(lambda: backup.load(Path(file.toLocalFile())))
+
+    @Slot()
+    def undoBackup(self) -> None:
+        self._swap(backup.undo)
+
+    @Property(bool, notify=changed)
+    def canUndoBackup(self) -> bool:
+        return backup.undo_possible()
+
+    def _swap(self, do) -> None:
+        """Change his files while he is off, because he would write over them, and turn him on again."""
+        was_on = self._news.get("running")
+        if was_on:
+            mute.stop_running()
+            time.sleep(0.5)
+        self._try(do)
+        if was_on:
+            self.start()
+
     @Slot()
     def restart(self) -> None:
         """Start the newest version: of the listener, if he was on, and of this window."""
@@ -358,6 +386,27 @@ class Bridge(QObject):
         if place < len(facts) and facts[place]["fact"] == fact:  # he may have learned something since the list was drawn
             memory.remove(place + 1)
         self._look()
+
+    @Property(str, notify=changed)
+    def season(self) -> str:
+        return seasons.now()
+
+    @Property(str, notify=changed)
+    def seasonSign(self) -> str:
+        return seasons.SEASONS[seasons.now()].sign if seasons.now() else ""
+
+    @Property(str, notify=changed)
+    def seasonLine(self) -> str:
+        """What is near, such as "Christmas is tomorrow."."""
+        return seasons.countdown()
+
+    @Property(str, notify=changed)
+    def seasonName(self) -> str:
+        return seasons.SEASONS[seasons.now()].title if seasons.now() else ""
+
+    @Slot(result=str)
+    def seasonJoke(self) -> str:
+        return seasons.joke(seasons.now() or seasons.season_of(date.today()))
 
     @Property(str, notify=changed)
     def brain(self) -> str:
@@ -614,6 +663,21 @@ class Bridge(QObject):
         self._looking_around, self._checks = True, []
         self.changed.emit()
         self._run(["check", "--lines"], done)
+
+    @Slot()
+    def saveOdd(self) -> None:
+        self._try(lambda: "Saved the last messages as odd." if odd.save() else "There is nothing to save yet.")
+
+    @Slot()
+    def copyOdd(self) -> None:
+        if text := odd.take():
+            QGuiApplication.clipboard().setText(text)
+            self.said.emit("Copied. Now paste it with Ctrl+V. Look through it first, in case something private is in there.")
+        self.changed.emit()
+
+    @Property(int, notify=news)
+    def oddChats(self) -> int:
+        return odd.count()
 
     @Slot(result=str)
     def past(self) -> str:

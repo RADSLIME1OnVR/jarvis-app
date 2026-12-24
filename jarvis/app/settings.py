@@ -8,6 +8,7 @@ from ..focusing import CLOSES
 from ..modes import MODES
 from ..personality import PRESETS
 from ..screen import PLACES
+from ..seasons import SEASONS
 from ..themes import THEMES, current
 from ..voice import DEFAULT, DEFAULT_VOLUME, KINDS
 
@@ -31,6 +32,7 @@ PAGES: dict[str, list[Setting]] = {
     "Look": [
         Setting("animated", "Show him on the screen", "The panel that pops up while he listens and answers.", usual=False),
         Setting("place", "Where he appears", kind="choice", usual="bottom", choices=tuple((p, p.capitalize()) for p in PLACES)),
+        Setting("season", "Seasonal decorations", "On his screen, on the home page and in his mood. They follow the calendar, or pick one that stays.", "choice", "automatic", (("automatic", "Follow the calendar"), *((n, s.title) for n, s in SEASONS.items()), ("off", "Off"))),
         Setting("animated_in_games", "Show him in games too", "Uses a little of the graphics card.", usual=False),
     ],
     "Voice": [
@@ -91,6 +93,10 @@ PAGES: dict[str, list[Setting]] = {
         Setting("countdown", "Days until", "\"How many days until Christmas?\", \"what day is July 4th?\""),
         Setting("downloads", "Watch my downloads", "\"Tell me when my download is done\", for your Downloads folder and Steam."),
         Setting("find_files", "Find files", "\"Find my file called castle\", \"find the video named boss fight\"."),
+        Setting("game_coach", "Game coach", "\"I'm stuck\". He looks at your screen, looks the spot up and gives a small hint without spoilers. Say \"another hint\" for more, or \"I give up\". Needs the brain."),
+        Setting("filming", "Recording helper", "\"Start recording\" uses OBS if you have it. Say \"that was funny\" while recording, and he writes down the time. \"Title ideas for my video\" needs the brain."),
+        Setting("notifications", "Remember notifications", "\"Who just messaged me?\", \"what did I miss?\" He keeps them in memory only, until he closes. Linux only."),
+        Setting("announce_messages", "Read new messages out loud", "Everybody in the room hears them, and your call may too. Linux only.", usual=False),
         Setting("game_news", "Game news", "\"What's new in Terraria?\" For your installed Steam games. Steam gets the game's number."),
         Setting("clocks", "World clock and stopwatch", "\"What time is it in Tokyo?\", \"start a stopwatch\". To stop it, just say stop."),
         Setting("quiz", "Quiz me on my notes", "\"Quiz me on my history notes\". He reads the document on this PC, asks five questions and checks your answers. Needs the brain."),

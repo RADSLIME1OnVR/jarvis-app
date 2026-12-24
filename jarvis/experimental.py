@@ -2,7 +2,7 @@
 
 import re
 
-from . import aloud, careful, clocks, countdown, dictation, downloads, feed, finder, gamenews, games, lists, maths, notes, picks, quiz, screentime
+from . import aloud, backup, careful, clocks, coach, countdown, dictation, downloads, feed, filming, finder, gamenews, games, lists, maths, notes, notices, odd, picks, quiz, screentime
 from .apps import load_config, normalize
 from .commands import WAKE, Reply, strip_wake_word
 from .memory import Memory
@@ -19,6 +19,8 @@ FEATURES = [
     ("lists", True, lists.handle),
     ("math", True, maths.handle),
     ("picks", True, picks.handle),
+    ("filming", True, filming.handle),
+    ("notifications", True, notices.handle),
     ("screen_time", True, screentime.handle),  # it says itself that it is off
 ]
 
@@ -31,7 +33,7 @@ def is_on(name: str, usual: bool = True) -> bool:
 def handle_experimental(text: str, brain=None) -> Reply | None:
     command = normalize(strip_wake_word(text) or text)
     said = re.sub(r"[\s.!?]+$", "", WAKE.sub("", text.strip(), count=1))
-    if reply := careful.handle(command):
+    if reply := careful.handle(command) or odd.handle(command, said) or backup.handle(command, said):
         return reply
     notes.tidy = (lambda words: careful.tidy(words, brain, games.now() or "")) if brain and careful.is_on() else str
     for name, usual, handle in FEATURES:
@@ -40,6 +42,10 @@ def handle_experimental(text: str, brain=None) -> Reply | None:
     if gamenews.ASKED.match(command) and is_on("game_news") and load_config().get("brain", {}).get("internet") is not False:
         if reply := gamenews.handle(command, said, brain):
             return reply
+    if coach.is_about(command) and is_on("game_coach"):
+        return _with_brain(coach.handle, command, said, brain)
+    if filming.TITLES.match(command) and is_on("filming"):
+        return _with_brain(lambda *words: filming.titles(words[0], words[2]), command, said, brain)
     if quiz.START.match(command) and is_on("quiz"):
         return _with_brain(quiz.handle, command, said, brain)
     if feed.START.match(command) and is_on("youtube_taste"):
@@ -55,9 +61,9 @@ VAGUE = {"ANY", "BARE_STOP", "STOP", "NAME", "LINE", "LIKED", "NOT_A_VIDEO", "CO
 def is_about(text: str) -> bool:
     """Whether one of these features knows this command. Nothing is done yet."""
     command = normalize(strip_wake_word(text) or text)
-    if careful.SICK.match(command) or careful.WELL.match(command):
+    if coach.is_about(command) or careful.SICK.match(command) or careful.WELL.match(command) or odd.ODD.match(command):
         return True
-    for module in (aloud, clocks, countdown, dictation, downloads, feed, finder, gamenews, lists, notes, picks, quiz, screentime):
+    for module in (aloud, backup, clocks, countdown, dictation, downloads, feed, filming, finder, gamenews, lists, notes, notices, picks, quiz, screentime):
         for name, value in vars(module).items():
             patterns = value if isinstance(value, list) else [value]
             if name.isupper() and name not in VAGUE and any(isinstance(p, re.Pattern) and p.pattern.startswith("^") and p.match(command) for p in patterns):

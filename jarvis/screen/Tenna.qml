@@ -5,6 +5,8 @@ import QtQuick 2.15
 Item {
     id: show
     property var panel
+    // Where decorations go. His own pictures move their heads, so only the drawing gets a hat.
+    readonly property var deco: ({ from: sign.x + sign.width + 12, to: width - 22, level: box.y - 5, hatX: 118, hatY: height - 236, hatSize: pictures ? 0 : 1 })
     readonly property bool listening: panel.mode === "listening"
     readonly property bool thinking: panel.mode === "thinking"
     readonly property bool talking: panel.mode === "done" && talk.running
@@ -63,7 +65,7 @@ Item {
         Text {
         id: title
         anchors.centerIn: parent
-        text: show.listening ? "YOU'RE ON THE AIR!" : show.thinking ? "ONE MOMENT, FOLKS!" : "IT'S TV TIME!"
+        text: show.listening ? "YOU'RE ON THE AIR!" : show.thinking ? "ONE MOMENT, FOLKS!" : show.panel.sign || "IT'S TV TIME!"
         color: "#ffe34d"
         style: Text.Outline
         styleColor: "#4b0710"

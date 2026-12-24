@@ -35,6 +35,10 @@ BRIGHTNESS = re.compile(rf"^(?:(?:set|turn|put|change) )?{BRIGHT}(?: (?:up|down)
 DIMMER = r"(?:the |my )?(?:screen|monitor|display|it)"
 STEP = re.compile(rf"^(?:turn {BRIGHT} (?P<a>up|down)|turn (?P<b>up|down) {BRIGHT}|(?P<c>raise|increase|lower|decrease) {BRIGHT}|(?:make )?{DIMMER} (?P<d>brighter|darker|dimmer)|(?P<e>dim|brighten) {DIMMER}|{BRIGHT} (?P<f>up|down)|(?P<g>brighter|dimmer|darker))$")  # fmt: skip
 PC = r"(?:the |my |this )?(?:pc|p c|computer|laptop|machine|system)"
+LOGOUT = re.compile(rf"^(?:please )?(?:log ?out|log me out|sign ?out|sign me out|log off)(?: of (?:{PC}|kde|plasma|windows))?$")
+TRASH = re.compile(r"^(?:please )?(?:empty|clear|clean out|take out) (?:the |my )?(?:trash|recycle bin|bin|trash can|garbage)$")
+PAD = r"(?:controller|game ?pad|head ?sets?|head ?phones?|ear ?buds?|mouse|keyboard|laptop|pc|computer)"
+BATTERY = re.compile(rf"^(?:(?:how much|what s|what is|whats)(?: the)? (?:battery|charge)(?: (?:life|level|percentage))?(?: (?:does|do|is|of|on|left|in|s))*(?: (?:the|my))?(?: (?P<a>{PAD}))?(?: (?:have|has|got|left|at|have left))*|(?:check |how is |how s )?(?:the |my )?(?P<b>{PAD})(?: s)? battery(?: (?:level|life|percentage))?|is (?:the |my )?(?P<c>{PAD}) (?:charged|almost dead|dead|low|charging|dying))$")
 LOCK = re.compile(rf"^(?:please )?lock (?:{PC}|(?:the |my )?screen)$")
 SLEEP = re.compile(rf"^(?:please )?(?:put {PC} to sleep|suspend {PC}|sleep {PC})$")
 POWER = re.compile(rf"^(?:please )?(?P<sure>yes |really )?(?:(?:shut ?down|shut off|turn off|power off|power down|(?P<again>restart|reboot)) {PC}|(?:shut|turn|power) {PC} (?:down|off))$")  # fmt: skip
@@ -52,6 +56,12 @@ def hardware(command: str) -> Callable[[], Reply] | None:
     if found := POWER.match(command):
         what = "restart" if found["again"] else "off"
         return (lambda: _power(what)) if found["sure"] else lambda: _ask_first(what)
+    if LOGOUT.match(command):
+        return lambda: ask.first("Should I really log you out? Save your work first.", lambda: _power("log out"), "OK, you stay logged in.")
+    if TRASH.match(command):
+        return lambda: ask.first("Should I empty the trash? The files in it are gone then.", _empty_trash, "OK, I'll leave it.")
+    if found := BATTERY.match(command):
+        return lambda: battery(found["a"] or found["b"] or found["c"] or "")
     if LOCK.match(command):
         return lambda: _tell(lock(), "Locked.", "I couldn't lock the PC.")
     if SLEEP.match(command):
@@ -72,7 +82,7 @@ def hardware(command: str) -> Callable[[], Reply] | None:
         if found := pattern.match(command):
             words = found.groupdict()
             return lambda: _switch(words.get("kind") or words.get("name"), False)
-    if (found := PAIR.match(command)) and (re.search(rf"\b(?:{HEADSET}|{SPEAKERS}|controller|keyboard|mouse|blue ?tooth)$", found["name"]) or known_bluetooth(found["name"])):
+    if (found := PAIR.match(command)) and (re.search(rf"\b(?:{HEADSET}|{SPEAKERS}|controller|game ?pad|keyboard|mouse|blue ?tooth)$", found["name"]) or known_bluetooth(found["name"])):
         return lambda: Reply(connect(re.sub(r"^(?:blue ?tooth )| blue ?tooth$", "", found["name"]), found["do"] == "connect"))
     return None
 
@@ -94,7 +104,51 @@ def _ask_first(what: str) -> Reply:
 
 def _power(what: str) -> Reply:
     ask.forget()
-    return Reply("See you in a moment." if what == "restart" else "Goodbye.") if power(what) else Reply("The PC didn't let me do that.")
+    return Reply({"restart": "See you in a moment.", "log out": "See you soon."}.get(what, "Goodbye.")) if power(what) else Reply("The PC didn't let me do that.")
+
+
+# ---- the trash and batteries
+
+
+def _empty_trash() -> Reply:
+    ask.forget()
+    return Reply("The trash is empty.") if empty_trash() else Reply("I couldn't empty the trash.")
+
+
+def empty_trash() -> bool:
+    return subprocess.run(["gio", "trash", "--empty"], capture_output=True, timeout=60, check=False).returncode == 0
+
+
+UPOWER = "org.freedesktop.UPower"
+KINDS = {2: "computer", 5: "mouse", 6: "keyboard", 12: "controller", 17: "headset", 18: "speakers", 19: "headset"}  # its numbers for devices
+
+
+def batteries() -> list[tuple[str, str, int, bool]]:
+    """Name, kind, percent and whether it is charging, for everything that has a battery."""
+    found = []
+    with open_dbus_connection(bus="SYSTEM") as bus:
+        for path in _call(bus, UPOWER, "/org/freedesktop/UPower", UPOWER, "EnumerateDevices")[0]:
+            about = _call(bus, UPOWER, path, "org.freedesktop.DBus.Properties", "GetAll", "s", f"{UPOWER}.Device")[0]
+            kind = about["Type"][1]
+            if kind == 1 or not about.get("IsPresent", ("b", True))[1]:  # 1 is the plug in the wall
+                continue
+            name = about.get("Model", ("s", ""))[1]
+            sort = "controller" if re.search(r"controller|gamepad|dualsense|dualshock|joy-?con|xbox", name, re.IGNORECASE) else KINDS.get(kind, "")
+            found.append((name or sort or "something", sort, round(about["Percentage"][1]), about.get("State", ("u", 0))[1] == 1))
+    return found
+
+
+def battery(wanted: str) -> Reply:
+    try:
+        known = batteries()
+    except (OSError, KeyError, ValueError, RuntimeError, IndexError) as error:
+        print(f"Reading the batteries failed: {error}", flush=True)
+        known = []
+    kind = "headset" if re.fullmatch(HEADSET, wanted) else "controller" if wanted in ("gamepad", "game pad") else "computer" if re.fullmatch(PC, wanted) else wanted
+    fitting = [b for b in known if not kind or b[1] == kind]
+    if not fitting:
+        return Reply(f"I can't see a battery level for {'the ' + wanted if wanted else 'anything on this PC'}. Not every device tells the PC.", chat=True)
+    return Reply(" ".join(f"{'The PC' if sort == 'computer' else name} is at {percent} percent{' and charging' if charging else ''}." for name, sort, percent, charging in fitting), chat=True)
 
 
 # ---- sound devices
@@ -214,7 +268,7 @@ def _paired(bus) -> dict[str, tuple[str, bool, str]]:
 
 def _fits(wanted: str, name: str, icon: str) -> bool:
     words = re.findall(r"\w+", name.lower())
-    kinds = {"headset": HEADSET, "headphones": HEADSET, "card": SPEAKERS, "gaming": "controller", "keyboard": "keyboard", "mouse": "mouse"}
+    kinds = {"headset": HEADSET, "headphones": HEADSET, "card": SPEAKERS, "gaming": r"(?:game ?)?(?:controller|pad)", "keyboard": "keyboard", "mouse": "mouse"}
     return all(w in words for w in wanted.split()) or any(k in icon and re.fullmatch(pattern, wanted) for k, pattern in kinds.items())
 
 
@@ -300,7 +354,7 @@ def power(what: str) -> bool:
     """KDE asks the apps to close first, so one with unsaved work can still stop it."""
     try:
         with open_dbus_connection(bus="SESSION") as bus:
-            _call(bus, "org.kde.Shutdown", "/Shutdown", "org.kde.Shutdown", "logoutAndReboot" if what == "restart" else "logoutAndShutdown")
+            _call(bus, "org.kde.Shutdown", "/Shutdown", "org.kde.Shutdown", {"restart": "logoutAndReboot", "log out": "logout"}.get(what, "logoutAndShutdown"))
         return True
     except (OSError, KeyError, ValueError, RuntimeError) as error:
         print(f"KDE didn't shut down: {error}", flush=True)
@@ -308,4 +362,4 @@ def power(what: str) -> bool:
 
 
 if WINDOWS:
-    from .windows.hardware import bluetooth, change_brightness, connect, devices, lock, power, sleep, use  # noqa: F811
+    from .windows.hardware import batteries, bluetooth, change_brightness, connect, devices, empty_trash, lock, power, sleep, use  # noqa: F811

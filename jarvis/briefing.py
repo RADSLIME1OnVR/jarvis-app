@@ -5,7 +5,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
-from . import timers, web
+from . import seasons, timers, web
 from .apps import load_config, normalize
 from .commands import Reply, greeting, strip_wake_word
 
@@ -84,7 +84,7 @@ def tell(name: str, city: str, online: bool, epic: bool) -> str:
     with ThreadPoolExecutor(2) as both:
         weather = both.submit(_try, _weather, city) if online and city else None
         free = both.submit(_try, _free) if online and epic else None
-        parts = [f"{greeting(name)} It's {now.strftime('%A')}, {now.strftime('%B')} {now.day}.", weather.result() if weather else "", _plans(now), free.result() if free else ""]
+        parts = [f"{greeting(name)} It's {now.strftime('%A')}, {now.strftime('%B')} {now.day}. {seasons.countdown()}".strip(), weather.result() if weather else "", _plans(now), free.result() if free else ""]
     if online and not city:
         parts.insert(1, "For the weather, fill in your city on the Brain page.")
     elif weather and not parts[1]:

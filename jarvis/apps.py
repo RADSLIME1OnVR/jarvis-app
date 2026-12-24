@@ -175,6 +175,7 @@ STARTER_CONFIG = GUIDE + """
 # theme = "tenna"          # or "jarvis" or "ultron"
 # blips = false            # no talking sounds while the text appears (Tenna theme)
 # place = "bottom"         # or "top", "bottom left", "bottom right", "top left", "top right"
+# season = "off"           # no decorations; or one that stays, such as "christmas", "halloween" or "winter"
 # animated_in_games = true # keep it in gaming mode too, which uses a little of the graphics card
 
 [game_commands]
@@ -191,6 +192,10 @@ STARTER_CONFIG = GUIDE + """
 # clocks = false           # no stopwatch and no "what time is it in Tokyo?"
 # downloads = false        # no "tell me when my download is done"
 # find_files = false       # no "find my file called castle"
+# game_coach = false       # no hints when you say "I'm stuck"
+# notifications = false    # don't remember notifications for "who just messaged me?"
+# announce_messages = true # read new messages out loud
+# filming = false          # leave OBS alone, and no "that was funny" while recording
 # game_news = false        # no "what's new in Terraria?"
 # quiz = false             # no "quiz me on my history notes"
 # break_every = 60         # minutes in a game before he suggests a break

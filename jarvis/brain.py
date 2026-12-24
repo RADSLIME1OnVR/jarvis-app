@@ -20,7 +20,7 @@ from pathlib import Path
 from .casual import ACTIONS, is_hint
 from .apps import CONFIG, App, match_app, nicknames, normalize
 from .commands import COMMAND, is_question
-from . import careful, games, load, sight, web
+from . import careful, games, load, seasons, sight, web
 from .commands import Reply, start
 from .focus import active_title
 from .history import note_error
@@ -456,7 +456,7 @@ class Brain:
         self.waking.start()
 
     def _character(self) -> str:
-        return " ".join(part for part in (self.personality.style, self.instructions, LIMITS) if part)
+        return " ".join(part for part in (self.personality.style, seasons.mood(), self.instructions, LIMITS) if part)
 
     def _reminder(self) -> str:
         """The user's instructions again, next to the question. Small models forget the ones far above it."""

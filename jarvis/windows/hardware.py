@@ -112,6 +112,21 @@ def sleep() -> bool:
     return bool(ctypes.WinDLL("powrprof").SetSuspendState(False, False, False))
 
 
+def batteries() -> list[tuple[str, str, int, bool]]:
+    """Only the laptop's own. Windows doesn't tell other programs about controllers and headsets."""
+    import psutil
+
+    found = psutil.sensors_battery()
+    return [("The PC", "computer", round(found.percent), bool(found.power_plugged))] if found else []
+
+
+def empty_trash() -> bool:
+    quietly = 1 | 2 | 4  # no question, no window, no sound
+    # It also says no when the bin is empty already.
+    return ctypes.WinDLL("shell32").SHEmptyRecycleBinW(None, None, quietly) in (0, -2147418113)
+
+
 def power(what: str) -> bool:
     """Without force, so an app with unsaved work can still stop it."""
-    return subprocess.run(["shutdown", "/r" if what == "restart" else "/s", "/t", "5"], capture_output=True, timeout=10, check=False, **QUIET).returncode == 0
+    how = ["/l"] if what == "log out" else ["/r" if what == "restart" else "/s", "/t", "5"]
+    return subprocess.run(["shutdown", *how], capture_output=True, timeout=10, check=False, **QUIET).returncode == 0

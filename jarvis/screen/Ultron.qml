@@ -4,6 +4,7 @@ import QtQuick 2.15
 Item {
     id: ultron
     property var panel
+    readonly property var deco: ({ from: 176, to: width - 52, level: 17, hatX: 92, hatY: height / 2 - 66, hatSize: 1.05 })     // where decorations go
     readonly property bool busy: panel.mode === "thinking"
     readonly property bool awake: panel.mode !== "off"
     readonly property color glow: "#ff3b2f"

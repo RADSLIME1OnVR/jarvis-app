@@ -16,12 +16,12 @@ Window {
     flags: Qt.FramelessWindowHint | Qt.WindowTransparentForInput | Qt.WindowDoesNotAcceptFocus
     color: "transparent"
     width: panel.width + 48     // room to the edge of the screen; the taskbar needs more below
-    height: panel.height + 110
+    height: panel.height + 130
     visible: panel.opacity > 0      // no window at all while there is nothing to show
 
     Panel {
         id: panel
-        x: 24; y: 40
+        x: 24; y: 60
         file: window.given[window.given.length - 4]
         theme: window.given[window.given.length - 2]
         poses: JSON.parse(window.given[window.given.length - 1])

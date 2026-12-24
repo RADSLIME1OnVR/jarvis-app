@@ -35,7 +35,12 @@ Item {
     ColumnLayout {
         anchors { fill: parent; margins: 30 }
         spacing: 12
-        Text { text: "Chat"; color: page.look.accent; font { family: page.look.title; pixelSize: page.look.big } }
+        RowLayout {
+            spacing: 8
+            Text { text: "Chat"; Layout.fillWidth: true; color: page.look.accent; font { family: page.look.title; pixelSize: page.look.big } }
+            Push { id: copy; property int shown: jarvis.oddChats; look: page.look; visible: shown > 0; text: "Copy odd chats (" + shown + ")"; onClicked: { jarvis.copyOdd(); shown = Qt.binding(() => jarvis.oddChats) } }
+            Push { look: page.look; visible: bubbles.count > 0; text: "That was weird"; onClicked: { jarvis.saveOdd(); copy.shown = Qt.binding(() => jarvis.oddChats) } }
+        }
         ListView {
             id: list
             property bool follows: true     // stays at the newest message, unless the user scrolls up

@@ -30,14 +30,15 @@ ApplicationWindow {
         width: 216
         anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
         color: look.side
+        Season { anchors.fill: parent; season: jarvis.season; many: 0; size: 0.62; drop: 6; to: width; level: -2 }
         Row {
             id: sign
-            x: 18; y: 18; spacing: 10
+            x: 18; y: jarvis.season === "" ? 18 : 24; spacing: 10
             Image { source: "icon.svg"; sourceSize { width: 38; height: 38 } anchors.verticalCenter: parent.verticalCenter }
             Text { text: window.he; color: look.accent; anchors.verticalCenter: parent.verticalCenter; font { family: look.title; pixelSize: look.big } }
         }
         Flickable {
-            anchors { left: parent.left; right: parent.right; top: sign.bottom; topMargin: 14; bottom: power.top; bottomMargin: 8 }
+            anchors { left: parent.left; right: parent.right; top: sign.bottom; topMargin: jarvis.season === "" ? 14 : 8; bottom: power.top; bottomMargin: 8 }
             contentHeight: pages.height; clip: true; boundsBehavior: Flickable.StopAtBounds
             Column {
                 id: pages
@@ -252,6 +253,7 @@ ApplicationWindow {
                         id: small
                         // Off, so the picture stands still.
                         theme: choice.modelData[0]; poses: jarvis.pictures; stays: true
+                        season: jarvis.season; sign: jarvis.seasonSign; still: true
                         reply: ({ tenna: "It's TV time!", jarvis: "At your service.", ultron: "There are no strings on me." })[choice.modelData[0]]
                         transformOrigin: Item.BottomLeft
                         scale: (parent.width - 16) / Math.max(1, width)
@@ -376,9 +378,14 @@ ApplicationWindow {
                 id: stage
                 look: window.look
                 Layout.fillWidth: true
-                implicitHeight: 430
+                implicitHeight: jarvis.season ? 474 : 430
+                Season {
+                    anchors.fill: parent
+                    season: jarvis.season; moving: window.active
+                    many: 34; calm: 0.7; size: 1.05; drop: 15; to: width; level: -2
+                }
                 Column {
-                    x: 24; y: 18; width: parent.width - 48; spacing: 4
+                    x: 24; y: 46; width: parent.width - 48; spacing: 4
                     Text { text: doing.starting ? "Waking up..." : !doing.running ? window.he + " is off" : doing.muted ? "The microphone is off" : doing.gaming ? "Listening, in gaming mode" : "Listening"; color: look.accent; font { family: look.title; pixelSize: look.big } }
                     Text {
                         width: parent.width; wrapMode: Text.Wrap; color: look.text; opacity: 0.85; font.pixelSize: 14
@@ -392,12 +399,13 @@ ApplicationWindow {
                     Push { visible: !doing.running && !jarvis.needsSetup && !jarvis.setup.running; look: window.look; main: true; enabled: !doing.starting; text: "Turn him on"; onClicked: jarvis.start("") }
                 }
                 Item {
-                    anchors { fill: parent; topMargin: 124; bottomMargin: 12; leftMargin: 20; rightMargin: 20 }
+                    anchors { fill: parent; topMargin: jarvis.season ? 164 : 124; bottomMargin: 12; leftMargin: 20; rightMargin: 20 }
                     clip: true
                     Panel {
                         id: hero
                         theme: jarvis.theme
                         poses: jarvis.pictures
+                        season: jarvis.season; sign: jarvis.seasonSign; still: !window.active
                         transformOrigin: Item.Bottom
                         scale: Math.min(1, parent.width / Math.max(1, width), parent.height / Math.max(1, look.tenna ? 290 : height))
                         x: (parent.width - width) / 2
@@ -439,6 +447,15 @@ ApplicationWindow {
                     Push { required property string modelData; look: window.look; text: modelData; onClicked: window.tell(modelData) }
                 }
                 Push { look: window.look; visible: jarvis.test === ""; text: "Test him"; onClicked: jarvis.startTest() }
+            }
+            Card {
+                visible: jarvis.season !== "" && !jarvis.needsSetup && !jarvis.setup.running
+                Layout.fillWidth: true
+                RowLayout {
+                    spacing: 12
+                    Label { id: festive; text: jarvis.seasonLine || jarvis.seasonName + " decorations are up."; font.pixelSize: 15 }
+                    Push { look: window.look; text: "Tell me a joke"; onClicked: festive.text = jarvis.seasonJoke() }
+                }
             }
             SetupCard { visible: jarvis.needsSetup || jarvis.setup.running; skippable: true; Layout.fillWidth: true }
             TestCard { visible: jarvis.test !== ""; Layout.fillWidth: true }
@@ -546,6 +563,19 @@ ApplicationWindow {
                     Push { look: window.look; text: "Restart Jarvis"; enabled: !get.busy; onClicked: jarvis.restart() }
                 }
                 Connections { target: jarvis; function onUpdated(worked, text) { get.busy = false; outcome.text = text } }
+            }
+            Card {
+                Layout.fillWidth: true
+                Label { text: "New PC or laptop? Save one file with my settings, what I remember, your lists and your Tenna pictures. Install me there, then load the file here on this page. It works between Linux and Windows, and nothing goes online." }
+                Flow {
+                    Layout.fillWidth: true; spacing: 8
+                    Push { look: window.look; text: "Save a backup..."; onClicked: saveBackup.open() }
+                    Push { look: window.look; text: "Load a backup..."; onClicked: loadBackup.open() }
+                    Push { look: window.look; visible: jarvis.canUndoBackup; text: "Undo loading"; onClicked: jarvis.undoBackup() }
+                }
+                Label { opacity: 0.7; text: "The file holds personal things, so keep it to yourself, and only load one that you saved." }
+                FileDialog { id: saveBackup; title: "Save a backup"; fileMode: FileDialog.SaveFile; defaultSuffix: "zip"; nameFilters: ["Jarvis backup (*.zip)"]; onAccepted: jarvis.saveBackup(selectedFile) }
+                FileDialog { id: loadBackup; title: "Load a backup"; nameFilters: ["Jarvis backup (*.zip)"]; onAccepted: jarvis.loadBackup(selectedFile) }
             }
             Card {
                 Layout.fillWidth: true
