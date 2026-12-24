@@ -13,6 +13,7 @@ import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
 from .casual import ACTIONS, is_hint
@@ -184,6 +185,19 @@ ASKED_TO_TYPE = re.compile(
 )
 MESSAGING = re.compile(r"\b(?:say|tell|send|message|text|dm|reply)\b", re.IGNORECASE)
 CLAIMS = re.compile(r"(?:(?:done|okay|ok|sure|alright|certainly|of course|very well)(?:, sir)?[,.!] )?(?:i(?:'ve| have) (?:just )?(?:opened|typed|sent|started|launched)|i (?:will|shall|am going to) (?:now )?(?:pause|mute|turn|lower|raise|close|skip|stop)|i(?:'m| am) (?:now )?(?:pausing|muting|turning|lowering|raising|closing|skipping)|opening|launching)\b", re.IGNORECASE)
+# "I'm not sure. Want me to check?", then "yes". Small models tend to answer that with "Checking..." and leave it there, so the check happens here.
+OFFER = re.compile(
+    r"\b(?:want|like|need|should|shall|can|could|may)\b[^.?!]*\b(?:check|look|search|google|find (?:out|that|it))\b[^.?!]*\?\W*$|\b(?:check|look (?:it|that|this) up|search(?: for (?:it|that))?)(?: for you)?\?\W*$",
+    re.IGNORECASE,
+)
+_YES = r"(?:yes|yeah|yea|yep|yup|ya|sure|ok|okay|alright|please|go ahead|go for it|do it|do that|of course|absolutely|definitely|why not|sounds good|(?:go )?(?:check|look|search)(?: (?:it|that|this))?(?: up)?(?: for me)?|you can|you should|thanks|thank you)"
+AGREES = re.compile(rf"^\W*{_YES}(?:\W+(?:and )?{_YES})*\W*$", re.IGNORECASE)
+PROMISE = re.compile(
+    r"^\W*(?:(?:sure|okay|ok|alright|right|certainly|of course|very well|absolutely|yes|no problem|understood|got it)\b(?:,? (?:sir|boss))?[\s,.!]*)?(?:(?:i(?:'m| am) )?(?:now )?(?:(?:checking|searching)(?=\W*$|[.,!…]|\s+(?:now|that|it|this|for|on|the|online)\b)|looking (?:it|that|this|into))|"
+    r"let me (?:just |quickly )?(?:check|look|search|find out)|i(?:'ll| will| shall|'m going to| am going to) (?:just |now |quickly )?(?:check|look (?:it|that|this|into)|search|find out)|(?:one|just a|give me a) (?:moment|second|sec))\b",
+    re.IGNORECASE,
+)
+CHECKING = "Checking."
 SENTENCE_END = re.compile(r"([.!?…]+[\"'”’)]*)(?=\s)")
 NOT_THE_END = re.compile(r"(?:\b(?:mr|mrs|ms|dr|st|vs|etc|jr|sr|no|e\.g|i\.e|approx|[a-z])|^\s*\d+|\n\s*\d+)\.$", re.IGNORECASE)  # "Dr.", "J.", or the number of a list
 NEW_TEXT = re.compile(r"\b(?:translat|proofread|rewrit|rephras|reword|shorten|simplif|fix|correct)", re.IGNORECASE)
@@ -389,6 +403,7 @@ class Brain:
         self.do_action: Callable[[str], str] = lambda phrase: ""  # does one of ACTIONS and says what happened
         self.waking: threading.Thread | None = None
         self.last_used = 0.0
+        self.offer: tuple[str, str] | None = None  # what the user had asked when he offered to check, and the offer
 
     def _fitting(self, options: dict) -> str:
         """The big one would take minutes on the processor."""
@@ -560,7 +575,7 @@ class Brain:
     def _so_far(self, words: str) -> None:
         """Pass on the sentences that are complete. An answer that only claims to have done something is held back."""
         done = finished_part(self._spoken({"content": words}))
-        if self.speak_part and len(done) > max(len(self.spoken), 11) and done.startswith(self.spoken) and not CLAIMS.match(done):
+        if self.speak_part and len(done) > max(len(self.spoken), 11) and done.startswith(self.spoken) and not CLAIMS.match(done) and not PROMISE.match(done):
             part, self.spoken = done[len(self.spoken) :].strip(), done
             self.speak_part(part)
 
@@ -617,6 +632,26 @@ class Brain:
             return web.search(NEARBY.sub(f"in {self.city}", query, count=1) if self.city else query)
         except web.Offline as error:
             return f"That didn't work: {error}. Tell the user you couldn't look it up."
+
+    def _what_to_check(self, asked: str, offer: str) -> dict:
+        """The tool that finds what he offered to check."""
+        if self.can_see and re.search(r"\b(?:your|the) screen\b", offer, re.IGNORECASE):
+            return {"name": "look_at_screen", "arguments": {}}
+        if self.city and WEATHER.search(f"{asked} {offer}") and not ELSEWHERE.search(asked):
+            return {"name": "get_weather", "arguments": {}}
+        query = asked
+        if PERSONAL.search(asked) or not is_question(asked):  # "is it out yet?" says too little on its own
+            chat = "\n".join(f"{'User' if m['role'] == 'user' else 'You'}: {m['content']}" for m in self.history[-6:] if m["role"] != "tool" and m["content"])
+            messages = [
+                {"role": "system", "content": "Write the web search that answers what the user wants to know, in at most ten words. Use the names from the conversation instead of words like it or that."},
+                {"role": "user", "content": f"{chat}\nThe user's question: {asked}\nYou: {offer}"},
+            ]
+            form = {"type": "object", "properties": {"search": {"type": "string", "maxLength": 100}}, "required": ["search"]}
+            try:
+                query = str(json.loads(self._chat(messages, options={"num_predict": 60, "temperature": 0}, format=form).get("content") or "")["search"]).strip() or asked
+            except (ValueError, KeyError, TypeError):
+                pass
+        return {"name": "search_web", "arguments": {"query": query.strip(" ?.!")}}
 
     def look_up(self, query: str) -> str:
         """Search the web and say the answer, without opening anything."""
@@ -676,7 +711,11 @@ class Brain:
             self.history.clear()
             self.commands.clear()
             self.asked = 0
+            self.offer = None
         self.spoken = ""
+        offered, self.offer = self.offer, None
+        checking = offered if offered and AGREES.match(text) else None
+        wanted_to_know = checking[0] if checking else text
         question = {"role": "user", "content": time.strftime("[%A, %B %d, %Y, %I:%M %p] ") + text}
         # The reminder isn't kept in the history, so it doesn't pile up or outlive a switch.
         # Strong personalities would rather talk about opening an app than open it, so requests get only ACT.
@@ -695,7 +734,12 @@ class Brain:
             before += f"(The user is playing {game} right now.)\n"
         now = question | {"content": f"{before}{question['content']}\n({reminder})"}
         messages = [self._rules(apps, aliases), *OPENER, *self.history, now]
-        if look or (self.can_see and not hint and LOOK.search(text)):
+        if checking:
+            now["content"] = f"{before}{question['content']}\n(You just offered to check this: {wanted_to_know}\nTell the user what you found, and don't offer to check again. {reminder})"
+        if checking and (self.online or "screen" in checking[1]):
+            self._say_checking()
+            answer = {"tool_calls": [{"function": self._what_to_check(*checking)}]}
+        elif look or (self.can_see and not hint and LOOK.search(text)):
             answer = {"tool_calls": [{"function": {"name": "look_at_screen"}}]}
         elif self.online and self.city and is_question(text) and WEATHER.search(text) and not ELSEWHERE.search(text):
             answer = {"tool_calls": [{"function": {"name": "get_weather", "arguments": {}}}]}
@@ -709,6 +753,14 @@ class Brain:
                 # It said it did something but didn't. Without the personality it usually does.
                 again = self._chat([*messages[:-1], question | {"content": f"{before}{question['content']}\n({ACT})"}], self._tools())
                 answer = again if again.get("tool_calls") else {"content": "I didn't manage to do that. Can you say it another way?"}
+            if not answer.get("tool_calls") and PROMISE.match(said := self._spoken(answer)) and not said.endswith("?"):
+                # "Let me check", and nothing after it.
+                checking = (text, said)
+                if self.online:
+                    self._say_checking()
+                    answer = {"tool_calls": [{"function": self._what_to_check(text, said)}]}
+                else:
+                    checking, answer = None, {"content": "I can't look that up, because internet is off in my settings."}
         lookups = [
             t["function"]
             for t in answer.get("tool_calls") or []
@@ -721,11 +773,11 @@ class Brain:
                 picture = sight.screenshot(ON_PROCESSOR if self._options().get("num_gpu") == 0 else ON_CARD)
             except sight.CannotSee as error:
                 return Reply(str(error))
-            answer = {"content": self._see(text, picture, LONG if look else SHORT)}
+            answer = {"content": self._see(wanted_to_know, picture, LONG if look else SHORT)}
         elif lookups and self.online:
             print("Looking it up...", flush=True)
             found = [
-                {"role": "tool", "tool_name": f["name"], "content": self._look_up(f["name"], f.get("arguments") or {}, text)}
+                {"role": "tool", "tool_name": f["name"], "content": self._look_up(f["name"], f.get("arguments") or {}, wanted_to_know)}
                 for f in lookups[:2]
             ]
             # No tools this time: a web page must never be able to make Jarvis type or open something.
@@ -733,11 +785,21 @@ class Brain:
             answer = {"content": self._chat([*messages, asked, *found], live=True).get("content", "")}
         reply = self._act(text, answer, apps, aliases, launch, type_text, search)
         self._keep(before, question, answer, reply)
+        if reply.chat and OFFER.search(reply.text):
+            self.offer = (wanted_to_know, reply.text)
+        if checking and reply.chat:
+            reply = replace(reply, text=f"{CHECKING} {reply.text}")  # what he said already, and then the answer
         self.asked = self.asked + 1 if reply.chat and reply.text.rstrip().endswith("?") else 0
         self.last_used = time.monotonic()
         self.chat.keep_going()
         self._learn_later(text)
         return reply
+
+    def _say_checking(self) -> None:
+        """So the user knows he is on it. The answer comes after it."""
+        print(CHECKING, flush=True)
+        if self.speak_part:
+            self.speak_part(CHECKING)
 
     def _see(self, text: str, picture: str, length: str) -> str:
         """An answer about the screen. No tools: words on the screen must never make Jarvis do something."""

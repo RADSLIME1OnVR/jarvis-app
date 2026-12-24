@@ -238,6 +238,8 @@ This sets up a free AI model that runs on your PC through [Ollama](https://ollam
 
 Simple commands such as "open Vesktop" still work instantly without it. The model uses about 4 GB of graphics memory while you talk to it and frees it after one quiet minute. It looks up news, facts and the weather online, and it can still get things wrong. Only the search words or the city are sent, to a search engine or [Open-Meteo](https://open-meteo.com). He knows where you are only from the city you fill in on the Brain page, and uses it for the weather, "where am I?" and questions such as "a good pizza place near me". Text from web pages can never make Jarvis open or type anything. It only presses Enter if you say "enter", "send" or "submit".
 
+When he offers to check something and you say yes, he says "Checking", looks it up and tells you what he found.
+
 After Jarvis answers a question, it keeps listening for six seconds, so you can reply without saying "Jarvis". Say "that's all" or stay quiet to end the conversation.
 
 In a chat he sometimes asks something back: "I finally beat that boss" may get "Nice, how many tries did it take?" You then have ten seconds to answer. He never does it for commands or in games, and stops after two questions in a row. To turn it off: `jarvis set asks_back false`, or the switch on the Personality page.
