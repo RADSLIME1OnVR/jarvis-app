@@ -12,7 +12,7 @@ Button {
     contentItem: Text {
         text: push.text
         color: push.main ? push.look.ink : push.look.text
-        font { family: push.look.title; pixelSize: push.look.tenna ? 21 : 14; bold: push.main }
+        font { family: push.look.title; pixelSize: push.look.entry }
         horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
     }
     background: Rectangle {

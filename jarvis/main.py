@@ -22,7 +22,7 @@ from .gamefiles import handle_game_files, press
 from .hearing import names_here, repair
 from .history import note, note_error, recent
 from .memory import Memory, handle_memory, is_memory_question
-from . import ask, briefing, captures, clipboard, clips, diagnostics, dictation, documents, downloads, endings, experimental, focusing, followup, library, party, plugins, routines, screen, screentime, sessions, sight, state, tasks, timers, workspaces
+from . import ask, briefing, captures, chat, clipboard, clips, diagnostics, dictation, documents, downloads, endings, experimental, focusing, followup, hands, library, party, plugins, routines, screen, screentime, sessions, sight, state, tasks, timers, workspaces
 from .pc import WINDOWS
 from .playlists import handle_playlists
 from .playtime import handle_playtime
@@ -43,7 +43,10 @@ sight.out_of_the_way = panel.aside
 
 def say(message: str, private: bool = False) -> None:
     print("(An answer about a text of yours, which I don't write down.)" if private else message, flush=True)
+    chat.add("him", message)
     state.tell(mode="done", reply=message)
+    if chat.quiet():  # it was typed in the window, which shows the answer
+        return
     if panel.answer(message):
         return
     if WINDOWS:
@@ -165,6 +168,8 @@ def _respond(text: str, brain, searcher: Callable[..., str | None]) -> Reply:
         followup.went(normalize(app.name))
         return open_ready(app, new)
 
+    if reply := hands.handle_hands(text, apps, aliases, ready):
+        return reply
     if reply := clipboard.handle_clipboard(text, brain, apps, aliases, ready, go_to_chat):
         return reply
     if reply := handle_documents(text, brain):
@@ -553,6 +558,14 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
     if microphone:
         take_requests(toggle_mute, switch)
         state.begin()
+        chat.begin()
+        atexit.register(chat.end)
+
+        def typed_something(words: str) -> None:
+            ears.typed.append(words)
+            microphone.nudge()
+
+        chat.watch(typed_something)
         state.tell(ready=True, gaming=current is GAMING)
         watch(game_changed, game_closed)
         timers.watch(time_is_up)
@@ -566,7 +579,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         command = strip_wake_word(text)
         return bool(
             is_where_question(command) or is_brain_check(text) or is_memory_question(text) or is_clip(text) or is_goodbye(text) or is_shut_down(text)
-            or clipboard.is_short(command) or workspaces.is_about(command) or timers.is_complete(command) or plugins.is_about(command) or tasks.is_about(command) or library.is_about(command) or clips.is_about(command) or press(command) or diagnostics.is_about(command) or followup.is_result(command) or followup.is_full_screen(command)
+            or clipboard.is_short(command) or workspaces.is_about(command) or timers.is_complete(command) or plugins.is_about(command) or tasks.is_about(command) or library.is_about(command) or clips.is_about(command) or press(command) or hands.is_about(command) or diagnostics.is_about(command) or followup.is_result(command) or followup.is_full_screen(command)
             or requested_mode(text) or screen.requested(text) is not None or screen.requested_theme(text) or requested_voice(command) or wanted_personality(text)
         )  # fmt: skip
 
@@ -610,24 +623,30 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         panel.listening()
 
     for text in ears.commands(frames, on_wake, transcriber.text, is_done):
-        if microphone and microphone.muted:
+        typed = ears.was_typed
+        if microphone and microphone.muted and not typed:
             continue
+        chat.quiet_for = threading.get_ident() if typed else None
+        if typed:
+            speak.hush()
         if recording:
             speak.wait()  # a recording doesn't pause while he talks
-        if dictation.is_on():
-            typed = dictation.hear(text)
-            say("Typing..." if typed.private else typed.text)  # the words are in the window already
-            if typed.important:
-                speak(typed.text, True)
+        if dictation.is_on() and not typed:
+            wrote = dictation.hear(text)
+            say("Typing..." if wrote.private else wrote.text)  # the words are in the window already
+            if wrote.important:
+                speak(wrote.text, True)
             # What was said while he typed is kept, because the user just goes on talking.
             ears.keep_listening, ears.patience = dictation.is_on(), dictation.QUIET if dictation.is_on() else 0.0
             continue
-        text = repair(text, makes_sense)
+        text = text if typed else repair(text, makes_sense)
         said = as_called(text, ears.called)
         print(f"Heard: {said}", flush=True)
         refresh()
+        chat.add("you", said)
         state.tell(mode="thinking", heard=said, reply="")
-        panel.heard(said)
+        if not typed:
+            panel.heard(said)
         said_to_him = strip_wake_word(text) or normalize(text)
         if not ask.is_answer(said_to_him) and not tasks.SHOW.match(said_to_him):
             ask.forget()  # a "yes" to something else must never shut down the PC
@@ -714,6 +733,17 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
             return
         transcriber.expect(names_here(installed()))  # a new app or playlist
         started = time.monotonic()
+        early: list[str] = []  # what he said while the brain was still writing
+
+        def part(words: str) -> None:
+            early.append(words)
+            state.tell(mode="writing", reply=" ".join(early))
+            if not typed:
+                panel.part(" ".join(early))
+                speak.more(words)
+
+        if brain:
+            brain.speak_part = None if routine else part
         try:
             if routine:
                 print(f"Routine: {', '.join(routine[1])}", flush=True)
@@ -733,19 +763,27 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         print(f"({time.monotonic() - started:.1f} seconds to answer)", flush=True)
         if brain and (slow := brain.why_slow()):
             print(slow, flush=True)
-        if reply.aloud:
+        whole, begun = " ".join(f"{reply.text} {ending}".split()), " ".join(" ".join(early).split())
+        if begun and begun in whole:
+            speak.more(whole.replace(begun, "", 1).strip())
+        elif reply.aloud:
             speak.aloud(reply.text)
         elif current.talkative or reply.chat or is_question(text):
+            if begun:  # the answer became another one
+                speak.hush()
             if ending and not reply.important and settings["speak"] == "sometimes" and not speak.blips_only():
                 speak(ending, True)  # nobody needs to hear what was typed, but the ending always comes
             else:
                 speak(f"{reply.text} {ending}".strip(), reply.important)
-        if not reply.aloud:
+        if not reply.aloud and not begun:
             blip_if_quiet(f"{reply.text} {ending}".strip())
         ears.asked = reply.text.rstrip().endswith("?")
         ears.keep_listening = reply.chat and current.conversation and settings.get("conversation") is not False
         if dictation.is_on():
             ears.keep_listening, ears.patience = True, dictation.QUIET
+        if typed:
+            ears.asked = ears.keep_listening = False
+            continue
         if microphone:
             microphone.forget()
 

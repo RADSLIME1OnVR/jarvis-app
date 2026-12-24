@@ -3,13 +3,16 @@
 import re
 import subprocess
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
 from pathlib import Path
 
+from . import chat
 from .blips import blips
+from .history import note_error
 from .pc import CACHE, WINDOWS
 
 
@@ -142,6 +145,7 @@ class Voice:
                 self.problem = f"I couldn't download that voice, so I'm using {USUAL}. {error}"
         self.kind = kind
         self.player: subprocess.Popen | None = None
+        self.starting = threading.Lock()  # two sentences must never start at the same moment
         self.saying = ""
         self.volume = volume
         if not kind.model:
@@ -175,17 +179,21 @@ class Voice:
     def speak(self, text: str) -> None:
         self.play(*self.sound(text), text)
 
-    def play(self, audio: bytes, rate: int, text: str) -> None:
-        if audio:
+    def play(self, audio: bytes, rate: int, text: str, wanted: Callable[[], bool] = lambda: True) -> None:
+        """Play it after what is playing now, unless it isn't wanted anymore by then."""
+        if not audio:
+            return
+        with self.starting:
+            self.wait()
+            if not wanted():
+                return
+            self.saying = text
             if WINDOWS:
                 from .windows.sound import Player
 
-                self.wait()
-                self.saying, self.player = text, Player(audio, rate)
+                self.player = Player(audio, rate)
                 return
             command = ["pacat", "--playback", "--format=s16le", f"--rate={rate}", "--channels=1"]
-            self.wait()
-            self.saying = text
             self.player = subprocess.Popen(command, stdin=subprocess.PIPE)
             threading.Thread(target=self._feed, args=(self.player, audio), daemon=True).start()
 
@@ -220,14 +228,51 @@ class Speaker:
         self.mode = mode
         self.voice = None if mode == "never" else Voice(volume, robot, name)
         self.volume, self.robot, self.readable = volume, robot, readable
+        self.parts: list[str] = []  # sentences of an answer that is still being written
+        self.said = ""  # all of that answer so far
+        self.busy = False  # whether a sentence of it is being prepared or played
+        self.answer = 0  # goes up when he is interrupted
+        self.changing = threading.Lock()
         self.words: Voice | None = None  # for the blips voice, loaded the first time it needs words
 
     def blips_only(self) -> bool:
         """Whether he makes talking sounds in place of words right now."""
         return bool(self.voice and not self.voice.kind.model and self.readable())
 
+    def more(self, text: str) -> None:
+        """Say this after the parts before it, without waiting for any of it."""
+        if not self.voice or not text or chat.quiet():
+            return
+        with self.changing:
+            self.parts.append(text)
+            words = "..." if self.blips_only() else text  # sounds can't be mistaken for the user's words
+            self.said = f"{self.said} {words}" if self.busy else words
+            if self.busy:
+                return
+            self.busy = True
+        threading.Thread(target=self._say_parts, daemon=True).start()
+
+    def _say_parts(self) -> None:
+        while True:
+            with self.changing:
+                if not self.parts:
+                    self.busy = False
+                    return
+                text, answer = self.parts.pop(0), self.answer
+            try:
+                voice = self.voice if self.voice.kind.model or self.blips_only() else self._in_words()
+                self.voice.play(*voice.sound(text), text if voice.kind.model else "...", lambda: answer == self.answer)
+                if not self.parts:
+                    self.voice.wait()
+            except Exception as error:  # the answer can still be read
+                note_error("saying an answer", error)
+
+    def _in_words(self) -> Voice:
+        self.words = self.words or Voice(self.volume, self.robot)
+        return self.words
+
     def __call__(self, text: str, important: bool) -> None:
-        if self.voice and (important or self.mode == "always"):
+        if self.voice and (important or self.mode == "always") and not chat.quiet():
             if self.voice.kind.model:
                 self.voice.speak(text)
             elif self.readable():
@@ -238,6 +283,8 @@ class Speaker:
 
     def aloud(self, text: str) -> None:
         """Say it in words, also in the theme that only makes talking sounds, because the user asked to hear it."""
+        if chat.quiet():
+            return
         if self.voice and self.voice.kind.model:
             self.voice.speak(text)
         else:
@@ -248,20 +295,27 @@ class Speaker:
 
     def blip(self, text: str) -> None:
         """Talking sounds in place of a voice, for answers that are only shown."""
-        if self.voice and not self.voice.talking():
+        if self.voice and not self.voice.talking() and not chat.quiet():
             self.voice.play(*blips(text, self.volume), text="...")  # not words he could mistake for the user's
 
     def talking(self) -> bool:
-        return bool(self.voice and self.voice.talking())
+        return bool(self.voice and (self.busy or self.voice.talking()))
 
     def saying(self) -> str:
         """The words being spoken right now."""
+        if self.busy:
+            return self.said
         return self.voice.saying if self.talking() else ""
 
     def hush(self) -> None:
         if self.voice:
+            with self.changing:
+                self.parts.clear()
+                self.answer += 1
             self.voice.hush()
 
     def wait(self) -> None:
+        while self.busy:
+            time.sleep(0.05)
         if self.voice:
             self.voice.wait()

@@ -164,6 +164,10 @@ class Microphone:
                 pass
         return self.waiting.get()
 
+    def nudge(self) -> None:
+        """A moment of silence, so whoever waits for sound looks up. When muted, nothing else comes."""
+        self.waiting.put(np.zeros(FRAME, dtype=np.int16))
+
     def forget(self) -> None:
         """Drop what was recorded so far, so Jarvis doesn't listen to its own voice."""
         while not self.waiting.empty():
@@ -198,6 +202,8 @@ class Ears:
         self.called = ""  # that name, if the last command began with it
         self.heard: list[np.ndarray] = []
         self.keep_listening = False  # set this after an answer to let the user simply reply
+        self.typed: deque[str] = deque()  # messages from the chat page, which need no wake word
+        self.was_typed = False  # whether the last command was one of those
         self.saying: Callable[[], str] = str  # what Jarvis himself is saying right now, "" if nothing
         self.vad = VAD(model_path=str(MODELS / "silero_vad.onnx"))
         self.pc_sound: Callable[[float], list[np.ndarray]] = lambda seconds: []  # what the PC itself played in the last seconds
@@ -292,6 +298,14 @@ class Ears:
         levels: deque[float] = deque(maxlen=round(10 / FRAME_SECONDS))
         reply_later = False  # Jarvis is still talking, and the user may answer when he is done
         for frame in frames:
+            if self.typed:
+                self.called, self.was_typed, reply_later = "", True, False
+                yield self.typed.popleft()
+                self.was_typed = False
+                recent.clear()
+                self.before.clear()
+                self.wake.reset()
+                continue
             recent.append(frame)
             self.before.append(frame)
             if self.saying():
@@ -353,6 +367,8 @@ class Ears:
         talking = total = 0.0
         on_wake()
         for frame in frames:
+            if self.typed:
+                break
             recent.append(frame)
             total += FRAME_SECONDS
             talking = talking + FRAME_SECONDS if self.vad.predict(frame, frame_size=640) >= SPEECH_THRESHOLD else 0.0

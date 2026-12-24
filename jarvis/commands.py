@@ -28,7 +28,7 @@ OPEN = re.compile(r"\b(?:open up|open|switch to|launch|start|run|play)\b\s+(.+)"
 QUESTION = re.compile(r"^(?:how|what|whats|why|who|whos|when|where|which|is|are|should|do|does|did|tell)\b")
 HELP = re.compile(r"\bwhat (?:all )?(?:can|do) you do\b|\bwhat are you able to do\b|^help$")
 ABILITIES = (
-    "I can open your apps or switch to them, search in apps and websites, play songs and playlists in Spotify, type what you say, and press Enter. "
+    "I can open your apps or switch to them, search in apps and websites, play songs and playlists in Spotify, type what you say, press Enter, and click buttons by their name. "
     "I can also answer questions if my brain is set up. "
     "For example: open Discord and Steam. Or: search YouTube for castle builds. Or: type hello everyone, and press enter."
 )

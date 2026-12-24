@@ -14,9 +14,12 @@ QtObject {
     readonly property color text: "#ffffff"
     readonly property color dim: tenna ? "#bda9e8" : ultron ? "#b5a7a8" : "#8fb4c6"
     readonly property color ink: "#120a18"
-    readonly property int round: tenna ? 0 : ultron ? 3 : 9
-    readonly property string title: tenna ? pixels.name : Qt.application.font.family
+    readonly property int round: tenna ? 0 : ultron ? 2 : 6
+    readonly property string title: (tenna ? pixels : ultron ? steel : glass).name
     readonly property FontLoader pixels: FontLoader { source: "../screen/font/VT323.ttf" }
-    readonly property int big: tenna ? 34 : 25
-    readonly property int middle: tenna ? 24 : 17
+    readonly property FontLoader glass: FontLoader { source: "../screen/font/ChakraPetch-SemiBold.ttf" }
+    readonly property FontLoader steel: FontLoader { source: "../screen/font/SairaCondensed-SemiBold.ttf" }
+    readonly property int big: tenna ? 36 : ultron ? 34 : 28
+    readonly property int middle: tenna ? 24 : ultron ? 22 : 18
+    readonly property int entry: tenna ? 22 : ultron ? 19 : 15      // buttons and the list of pages
 }

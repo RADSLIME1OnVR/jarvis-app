@@ -109,6 +109,19 @@ Your day:
 - "Jarvis, what games are free on Epic?"
 - The weather needs your city, on the Brain page. `jarvis set briefing false` makes "good morning" a simple hello again, and `jarvis set free_games false` leaves out the games.
 
+Using your apps for you:
+
+- "Jarvis, click Save", "click the second Reply", "tick dark mode", "scroll down". "What can I click?" reads out what he sees.
+- "Type castle in the search box and press enter", "fill in the name with Tony"
+- More at once: "open Kate, then click New", "click Save, then click Close"
+- He finds things by their name, in the window in front, and the mouse doesn't move. Before anything that sends, pays, deletes, installs or agrees to something, he asks, and only a "yes" does it. He never fills in passwords.
+- Some apps, such as Steam, don't show their buttons to other programs. On Linux, an app that was open before you first asked may have to be closed and opened once. To turn this off: `jarvis set hands false`
+
+Typing to him:
+
+- On the **Chat** page of his window you see everything you two said since he started, and you can type to him. He remembers the conversation, and doesn't say typed answers out loud. The page is empty again after he closes.
+- Long answers start right away: he says and shows each sentence as soon as it is ready.
+
 Focus mode:
 
 - "Jarvis, focus for 30 minutes" (25 if you don't say how long). He closes Discord, Steam and Epic (or Heroic) if they are open. Pick other apps on the Routines page, or empty the box to close nothing. He asks KDE Plasma to hold back notifications, and tells you when the time is up. Until then he doesn't open those apps by voice.

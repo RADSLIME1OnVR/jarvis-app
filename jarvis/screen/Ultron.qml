@@ -9,7 +9,9 @@ Item {
     readonly property color glow: "#ff3b2f"
     property real talk: 0       // how far the mouth is open
     property real light: 1      // how bright the eyes are
-    width: 660; height: 184
+    width: 700
+    height: Math.max(184, Math.min(460, words.implicitHeight + 62))
+    FontLoader { id: letters; source: "font/SairaCondensed-SemiBold.ttf" }
 
     // He talks for about as long as the voice needs for the words.
     property bool talking: false
@@ -38,6 +40,7 @@ Item {
     onTalkingChanged: if (talking) light = 1
 
     Canvas {        // the plate behind the words, with cut corners
+        onHeightChanged: requestPaint()
         anchors { fill: parent; leftMargin: 72; topMargin: 20; bottomMargin: 6 }
         onPaint: {
             const c = getContext("2d"), w = width, h = height, cut = 22
@@ -49,13 +52,18 @@ Item {
             c.fillStyle = steel; c.fill()
             c.strokeStyle = "#8a5b5e66"; c.lineWidth = 2; c.stroke()
             c.strokeStyle = "#ff3b2f"; c.lineWidth = 3
+            c.strokeStyle = "#55ff3b2f"; c.lineWidth = 1        // cracks that glow, as if something is breaking out
+            for (const crack of [[[w, h * 0.62], [w - 34, h * 0.7], [w - 52, h * 0.86], [w - 96, h - 1]], [[w - 34, h * 0.7], [w - 22, h * 0.88], [w - 30, h - 1]]]) {
+                c.beginPath(); crack.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.stroke()
+            }
+            c.strokeStyle = "#ff3b2f"; c.lineWidth = 3
             c.beginPath(); c.moveTo(w - cut - 130, 2); c.lineTo(w - cut, 2); c.lineTo(w - 2, cut); c.lineTo(w - 2, cut + 34); c.stroke()
         }
     }
 
     Item {
         id: head
-        x: 4; y: 0; width: 164; height: 184
+        x: 4; anchors.verticalCenter: parent.verticalCenter; width: 164; height: 184
 
         Canvas {        // the metal: painted once
             anchors.fill: parent
@@ -127,17 +135,18 @@ Item {
     }
 
     Column {
-        anchors { left: head.right; right: parent.right; leftMargin: 14; rightMargin: 24; verticalCenter: parent.verticalCenter; verticalCenterOffset: 7 }
+        id: words
+        anchors { left: head.right; right: parent.right; leftMargin: 14; rightMargin: 28; verticalCenter: parent.verticalCenter; verticalCenterOffset: 7 }
         spacing: 7
         Text {
-            text: ultron.panel.mode === "listening" ? "I AM LISTENING" : ultron.busy ? "CALCULATING" : "ULTRON"
+            text: ultron.panel.mode === "listening" ? "I am listening" : ultron.busy ? "Calculating" : "Ultron"
             color: ultron.glow
-            font { pixelSize: 13; letterSpacing: 5; bold: true }
+            font { family: letters.name; pixelSize: 24 }
         }
         Text {
             visible: text !== ""
             width: parent.width
-            text: ultron.panel.heard === "" ? "" : "\u201c" + ultron.panel.heard + "\u201d"
+            text: ultron.panel.heard
             textFormat: Text.PlainText
             color: "#a9a2a6"
             font.pixelSize: 15
@@ -151,9 +160,9 @@ Item {
             text: ultron.panel.reply
             textFormat: Text.PlainText
             color: "#fbf1ef"
-            font.pixelSize: ultron.panel.reply.length > 150 ? 15 : 18
+            font.pixelSize: ultron.panel.reply.length > 420 ? 15 : ultron.panel.reply.length > 180 ? 17 : 20
             elide: Text.ElideRight
-            maximumLineCount: ultron.panel.reply.length > 150 ? 5 : 4
+            maximumLineCount: 16
             wrapMode: Text.Wrap
         }
     }

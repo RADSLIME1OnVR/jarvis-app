@@ -88,6 +88,7 @@ class Screen:
         self.program: subprocess.Popen | None = None
         self.news = {"number": 0, "mode": "off", "heard": "", "reply": ""}
         self.told = 0.0
+        self.writing = False
         self.theme = THEMES[0]
         self.poses: dict = {}
         self.place = ""  # set while the user wants the panel
@@ -166,6 +167,7 @@ class Screen:
 
     def heard(self, words: str) -> None:
         if self.on():
+            self.writing = False
             self._write(mode="thinking", heard=words, reply="")
 
     @contextmanager
@@ -183,9 +185,16 @@ class Screen:
             if self.on():
                 self._write(**before)
 
+    def part(self, words: str) -> None:
+        """Show an answer that is still being written."""
+        if self.on():
+            self._write(mode="done", reply=words, heard=self.news["heard"])
+            self.writing = True
+
     def answer(self, words: str) -> bool:
         """Show the answer. False if the panel is off, so it needs a normal popup."""
         if not self.on():
             return False
-        self._write(mode="done", reply=words, heard=self.news["heard"] if self.news["mode"] == "thinking" else "")
+        self._write(mode="done", reply=words, heard=self.news["heard"] if self.news["mode"] == "thinking" or self.writing else "")
+        self.writing = False
         return True

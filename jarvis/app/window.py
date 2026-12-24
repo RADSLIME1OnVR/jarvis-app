@@ -15,7 +15,7 @@ from PySide6.QtCore import Property, QObject, QProcess, QProcessEnvironment, QTi
 from PySide6.QtGui import QDesktopServices, QGuiApplication, QIcon
 from PySide6.QtQml import QQmlApplicationEngine
 
-from .. import blips, history, mute, plugins, routines, state
+from .. import blips, chat, history, mute, plugins, routines, state
 from ..apps import CONFIG, edit_config, load_config, set_setting
 from ..brain import SAVED, saved_model
 from ..memory import ChatMemory, Memory
@@ -164,6 +164,20 @@ class Bridge(QObject):
     def command(self, text: str) -> None:
         if text.strip():
             self._run(["do", "--", text.strip()], lambda _, answer: self.answered.emit(text.strip(), answer or "Done."))
+
+    @Slot(str, result=bool)
+    def tell(self, text: str) -> bool:
+        """Send something to the running Jarvis, as if it was said. He remembers what you talked about."""
+        try:
+            return bool(text.strip()) and chat.send(text)
+        except OSError as error:
+            self.said.emit(f"I couldn't send that: {error}")
+            return False
+
+    @Property("QVariantList", notify=news)
+    def talk(self) -> list:
+        """What was said since he started. An answer that is still being written is in the status."""
+        return chat.read() if self._news.get("running") else []
 
     @Slot()
     def update(self) -> None:

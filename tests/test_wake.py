@@ -1,3 +1,4 @@
+from collections import deque
 import numpy as np
 import pytest
 
@@ -7,6 +8,7 @@ from jarvis.listen import NAMES, Ears
 
 def ears(theme="tenna"):
     made = Ears.__new__(Ears)  # without loading the models
+    made.typed = deque()
     made.theme, made.called = theme, ""
     return made
 

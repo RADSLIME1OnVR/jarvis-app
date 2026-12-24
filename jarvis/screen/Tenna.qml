@@ -15,16 +15,21 @@ Item {
     Connections {
         target: show.panel
         function onNumberChanged() {
-            if (show.panel.mode !== "done") return
-            show.letters = 0
-            talk.interval = Math.max(700, 65 * show.panel.reply.length)
+            if (show.panel.mode !== "done") { show.before = ""; return }
+            // An answer that is still being written goes on where it was.
+            const longer = show.before !== "" && show.panel.reply.startsWith(show.before)
+            if (longer && show.panel.reply === show.before) return
+            show.letters = longer ? Math.min(show.letters, show.before.length) : 0
+            show.before = show.panel.reply
+            talk.interval = Math.max(700, 65 * (show.panel.reply.length - show.letters))
             talk.restart()
-            jump.restart()
+            if (!longer) jump.restart()
         }
     }
     Timer { id: talk }
     // Letters appear one by one, as in the game. blips.py keeps the same pace.
     property int letters: 0
+    property string before: ""     // the answer it was showing
     Timer { interval: 30; repeat: true; running: show.panel.mode === "done" && show.letters < show.panel.reply.length; onTriggered: show.letters++ }
 
     TextBox {
@@ -35,17 +40,39 @@ Item {
         reply: show.panel.reply
         letters: show.panel.mode === "done" ? show.letters : show.panel.reply.length
     }
-    Text {
-        anchors { left: box.left; leftMargin: box.room; bottom: box.top; bottomMargin: -8 }
+    Item {      // the sign of the show, with bulbs that take turns
+        id: sign
+        anchors { left: box.left; leftMargin: box.room - 6; bottom: box.top; bottomMargin: -10 }
+        width: Math.ceil((title.implicitWidth + 44) / 12) * 12 + 6; height: 54
+        property int turn: 0
+        Timer { interval: show.thinking ? 160 : 420; repeat: true; running: show.moving; onTriggered: sign.turn++ }
+        Rectangle { anchors.fill: parent; color: "#7a0f1b" }
+        Rectangle { anchors { fill: parent; margins: 9 } color: "#c41c2b" }
+        Repeater {
+            readonly property int across: Math.round((sign.width - 6) / 12)
+            model: across * 2 + 6
+            Rectangle {
+                readonly property int across: Math.round((sign.width - 6) / 12)
+                readonly property bool side: index >= across * 2 + 2
+                width: 6; height: 6
+                x: side ? (index % 2 ? sign.width - 8 : 2) : (index % (across + 1)) * 12 + (index % (across + 1) === across ? -1 : 0)
+                y: side ? 14 + 12 * Math.floor((index - across * 2 - 2) / 2) : index > across ? sign.height - 8 : 2
+                color: (index + sign.turn) % 2 ? "#fff3a8" : "#d98a1f"
+            }
+        }
+        Text {
+        id: title
+        anchors.centerIn: parent
         text: show.listening ? "YOU'RE ON THE AIR!" : show.thinking ? "ONE MOMENT, FOLKS!" : "IT'S TV TIME!"
         color: "#ffe34d"
         style: Text.Outline
-        styleColor: "#d3202f"
+        styleColor: "#4b0710"
         font { pixelSize: 21; bold: true; italic: true; letterSpacing: 2 }
         SequentialAnimation on scale {
             running: show.moving; loops: Animation.Infinite; alwaysRunToEnd: true
             NumberAnimation { to: 1.03; duration: 350 }
             NumberAnimation { to: 1; duration: 350 }
+        }
         }
     }
 

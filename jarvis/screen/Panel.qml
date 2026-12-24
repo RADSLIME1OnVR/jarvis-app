@@ -16,10 +16,10 @@ Item {
 
     function show(news) {
         if (news.number === number) return
-        number = news.number
         heard = news.heard
         reply = news.reply
         mode = news.mode
+        number = news.number     // last, because the drawings start moving when it changes
         // Long answers stay long enough to read. The others only end by themselves if Jarvis got stuck.
         hide.interval = mode === "listening" ? 15000 : mode === "thinking" ? 120000 : Math.min(30000, 4000 + 70 * reply.length)
         if (!stays) hide.restart()

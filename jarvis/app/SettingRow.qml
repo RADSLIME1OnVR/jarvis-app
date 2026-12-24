@@ -8,9 +8,9 @@ Rectangle {
     property var look
     property var setting
     readonly property bool wide: setting.kind === "long"
-    color: look.card
-    radius: look.round
-    border { width: 1; color: look.line }
+    property bool first: false
+    color: "transparent"
+    Rectangle { visible: !row.first; width: parent.width - 32; x: 16; height: 1; color: row.look.line; opacity: 0.6 }
     implicitHeight: grid.implicitHeight + 26
 
     GridLayout {

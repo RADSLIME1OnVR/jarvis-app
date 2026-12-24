@@ -166,6 +166,8 @@ ASKED_TO_TYPE = re.compile(
 )
 MESSAGING = re.compile(r"\b(?:say|tell|send|message|text|dm|reply)\b", re.IGNORECASE)
 CLAIMS = re.compile(r"(?:(?:done|okay|ok|sure|alright)[,.!] )?(?:i(?:'ve| have) (?:just )?(?:opened|typed|sent|started|launched)|opening|launching)\b", re.IGNORECASE)
+SENTENCE_END = re.compile(r"([.!?…]+[\"'”’)]*)(?=\s)")
+NOT_THE_END = re.compile(r"(?:\b(?:mr|mrs|ms|dr|st|vs|etc|jr|sr|no|e\.g|i\.e|approx|[a-z])|^\s*\d+|\n\s*\d+)\.$", re.IGNORECASE)  # "Dr.", "J.", or the number of a list
 NEW_TEXT = re.compile(r"\b(?:translat|proofread|rewrit|rephras|reword|shorten|simplif|fix|correct)", re.IGNORECASE)
 WANTS_ACTION = re.compile(
     r"\bi (?:want|wanna|need|feel like|would like|d like)\b|\bi'd like\b|\blet'?s\b|\b(?:open|launch|start|run|play|pull up|put on|bring up|search|type|write)\b",
@@ -250,6 +252,39 @@ def call(path: str, body: dict | None = None, timeout: float = 90, method: str |
         raise NoBrain(f"Ollama isn't answering ({error}).") from error
 
 
+def call_live(path: str, body: dict, each: Callable[[str], None], timeout: float = 90) -> dict:
+    """Like call, but each() gets the whole answer so far whenever more of it arrives."""
+    request = urllib.request.Request(URL + path, data=json.dumps(body | {"stream": True}).encode(), headers={"Content-Type": "application/json"})
+    words, tools, last = "", [], {}
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            for line in response:
+                if not line.strip():
+                    continue
+                last = json.loads(line)
+                if last.get("error"):
+                    raise NoBrain(f"Ollama said: {str(last['error'])[:200]}")
+                message = last.get("message") or {}
+                tools += message.get("tool_calls") or []
+                if more := message.get("content"):
+                    words += more
+                    if not tools:
+                        each(words)
+    except urllib.error.HTTPError as error:
+        raise NoBrain(f"Ollama said: {error.read().decode(errors='replace')[:200]}") from error
+    except (OSError, ValueError) as error:
+        raise NoBrain(f"Ollama isn't answering ({error}).") from error
+    if not last.get("done"):
+        raise NoBrain("Ollama stopped in the middle of an answer.")
+    return last | {"message": {"role": "assistant", "content": words} | ({"tool_calls": tools} if tools else {})}
+
+
+def finished_part(words: str) -> str:
+    """The beginning of an answer that is complete enough to say, up to the end of its last whole sentence."""
+    ends = [m.end(1) for m in SENTENCE_END.finditer(words) if not NOT_THE_END.search(words[: m.end(1)])]
+    return words[: ends[-1]] if ends else ""
+
+
 def where_am_i(text: str, city: str) -> str | None:
     """The answer to "where am I?", which is only ever what the user filled in."""
     if not WHERE_AM_I.fullmatch(normalize(text)):
@@ -307,6 +342,8 @@ class Brain:
         if not self.uses_card:
             self.options["num_gpu"] = 0
         self.gentle = settings.get("gentle") is not False
+        self.speak_part: Callable[[str], None] | None = None  # gets every sentence of an answer as soon as it is written
+        self.spoken = ""  # what it got of this answer
         self.held_back = load.Load()  # what kept the PC busy when the brain was loaded
         self.can_see = settings.get("sight") is not False
         self.online = settings.get("internet") is not False
@@ -480,7 +517,8 @@ class Brain:
             self.told(f'I learned: {fact}. If that\'s wrong, say "Jarvis, forget that".')
         return new
 
-    def _chat(self, messages: list[dict], tools: list[dict] | None = None, options: dict | None = None, keep: str = "", format: dict | None = None, patience: float = 0) -> dict:
+    def _chat(self, messages: list[dict], tools: list[dict] | None = None, options: dict | None = None, keep: str = "", format: dict | None = None, patience: float = 0, live: bool = False) -> dict:
+        """With live=True, the user hears each sentence as soon as it is written."""
         usual = self._options()
         self.model = self._fitting(usual)
         body = {
@@ -492,9 +530,20 @@ class Brain:
             "options": usual | (options or {}),
         }
         extra = ({"tools": tools} if tools else {}) | ({"format": format} if format else {})
-        answer = call("/api/chat", body | extra, **({"timeout": patience} if patience else {}))
+        waits = {"timeout": patience} if patience else {}
+        if live and self.speak_part:
+            answer = call_live("/api/chat", body | extra, self._so_far, **waits)
+        else:
+            answer = call("/api/chat", body | extra, **waits)
         self.times = [t + answer.get(part, 0) / 1e9 for t, part in zip(self.times, TIMED)]
         return answer.get("message", {})
+
+    def _so_far(self, words: str) -> None:
+        """Pass on the sentences that are complete. An answer that only claims to have done something is held back."""
+        done = finished_part(self._spoken({"content": words}))
+        if self.speak_part and len(done) > max(len(self.spoken), 11) and done.startswith(self.spoken) and not CLAIMS.match(done):
+            part, self.spoken = done[len(self.spoken) :].strip(), done
+            self.speak_part(part)
 
     def _options(self) -> dict:
         """The usual ones, or less if something else keeps the PC busy. A loaded brain stays as it is, because other options load it again."""
@@ -608,6 +657,7 @@ class Brain:
             self.history.clear()
             self.commands.clear()
             self.asked = 0
+        self.spoken = ""
         question = {"role": "user", "content": time.strftime("[%A, %B %d, %Y, %I:%M %p] ") + text}
         # The reminder isn't kept in the history, so it doesn't pile up or outlive a switch.
         # Strong personalities would rather talk about opening an app than open it, so requests get only ACT.
@@ -634,7 +684,7 @@ class Brain:
         elif self.online and (wanted := must_look_up(text, game or "", self.memory.for_brain() + self.chat.for_brain())):
             answer = {"tool_calls": [{"function": {"name": "search_web", "arguments": {"query": wanted}}}]}
         else:
-            answer = self._chat(messages, self._tools())
+            answer = self._chat(messages, self._tools(), live=True)
             if not answer.get("tool_calls") and CLAIMS.match(self._spoken(answer)):
                 # It said it did something but didn't. Without the personality it usually does.
                 again = self._chat([*messages[:-1], question | {"content": f"{before}{question['content']}\n({ACT})"}], self._tools())
@@ -660,7 +710,7 @@ class Brain:
             ]
             # No tools this time: a web page must never be able to make Jarvis type or open something.
             asked = {"role": "assistant", "content": "", "tool_calls": [{"function": f} for f in lookups[:2]]}
-            answer = {"content": self._chat([*messages, asked, *found]).get("content", "")}
+            answer = {"content": self._chat([*messages, asked, *found], live=True).get("content", "")}
         reply = self._act(text, answer, apps, aliases, launch, type_text, search)
         self._keep(before, question, answer, reply)
         self.asked = self.asked + 1 if reply.chat and reply.text.rstrip().endswith("?") else 0
@@ -684,7 +734,7 @@ class Brain:
             {"role": "system", "content": rules + self.memory.for_brain()},
             {"role": "user", "content": f"{text}\n({how})", "images": [picture]},
         ]
-        return self._chat(messages, options={"temperature": 0.1}, patience=PICTURE_PATIENCE).get("content", "")
+        return self._chat(messages, options={"temperature": 0.1}, patience=PICTURE_PATIENCE, live=True).get("content", "")
 
     def _keep(self, before: str, question: dict, answer: dict, reply: Reply) -> None:
         """Add this exchange to the conversation. Actions stay actions, so the brain keeps doing them instead of only saying so."""

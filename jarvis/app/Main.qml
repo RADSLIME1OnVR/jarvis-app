@@ -19,59 +19,123 @@ ApplicationWindow {
     readonly property var doing: jarvis.status
     readonly property var themes: [["tenna", "Tenna", "TV host, talking sounds, showman"], ["jarvis", "Jarvis", "Iron Man reactor, spoken words, butler"], ["ultron", "Ultron", "Red-eyed robot, deep voice, sarcastic"]]
     readonly property string he: themes.find(t => t[0] === look.theme)[1]
-    readonly property var names: ["Home", "Themes", "Look", "Voice", "Personality", "Brain", "Memory", "Games", "Routines", "Experimental", "Privacy", "Updates"]
+    readonly property var names: ["Home", "Chat", "Themes", "Look", "Voice", "Personality", "Brain", "Memory", "Games", "Routines", "Experimental", "Privacy", "Updates"]
+    readonly property var groups: [["", ["Home", "Chat"]], ["Who he is", ["Themes", "Personality", "Voice", "Brain", "Memory"]], ["What he does", ["Games", "Routines", "Experimental"]], ["The app", ["Look", "Privacy", "Updates"]]]
+    // To the running Jarvis, who remembers the conversation. When he is off, only the command itself is done.
+    function tell(words) { if (doing.running && jarvis.tell(words)) page = names.indexOf("Chat"); else if (!doing.running) jarvis.command(words) }
     function settingsOf(title) { const found = jarvis.pages.find(p => p.title === title); return found ? found.rows : [] }
 
     Rectangle {
         id: side
-        width: 200
+        width: 216
         anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
         color: look.side
-        Column {
-            anchors { fill: parent; topMargin: 20 }
-            Row {
-                x: 18; bottomPadding: 18; spacing: 10
-                Image { source: "icon.svg"; sourceSize { width: 38; height: 38 } }
-                Text { text: window.he; color: look.accent; anchors.verticalCenter: parent.verticalCenter; anchors.verticalCenterOffset: -9; font { family: look.title; pixelSize: look.big; bold: !look.tenna } }
-            }
-            Repeater {
-                model: window.names
-                AbstractButton {
-                    id: entry
-                    required property int index
-                    required property string modelData
-                    readonly property bool open: window.page === index
-                    width: side.width; height: 42
-                    onClicked: window.page = index
-                    Accessible.name: modelData
-                    background: Rectangle {
-                        color: entry.open ? look.strong : entry.hovered ? look.card : "transparent"
-                        Rectangle { width: 4; height: parent.height; color: look.accent; visible: entry.open }
-                        border { width: entry.visualFocus ? 2 : 0; color: "white" }
+        Row {
+            id: sign
+            x: 18; y: 18; spacing: 10
+            Image { source: "icon.svg"; sourceSize { width: 38; height: 38 } anchors.verticalCenter: parent.verticalCenter }
+            Text { text: window.he; color: look.accent; anchors.verticalCenter: parent.verticalCenter; font { family: look.title; pixelSize: look.big } }
+        }
+        Flickable {
+            anchors { left: parent.left; right: parent.right; top: sign.bottom; topMargin: 14; bottom: power.top; bottomMargin: 8 }
+            contentHeight: pages.height; clip: true; boundsBehavior: Flickable.StopAtBounds
+            Column {
+                id: pages
+                width: parent.width
+                Repeater {
+                    model: window.groups
+                    Column {
+                        id: group
+                        required property var modelData
+                        width: pages.width
+                        Text { leftPadding: 20; topPadding: 12; bottomPadding: 4; visible: text !== ""; text: group.modelData[0]; color: look.dim; opacity: 0.75; font.pixelSize: 12 }
+                        Repeater {
+                            model: group.modelData[1]
+                            AbstractButton {
+                                id: entry
+                                required property string modelData
+                                readonly property int number: window.names.indexOf(modelData)
+                                readonly property bool open: window.page === number
+                                width: pages.width; height: 34
+                                onClicked: window.page = number
+                                Accessible.name: modelData
+                                background: Rectangle {
+                                    color: entry.open ? look.strong : entry.hovered ? look.card : "transparent"
+                                    border { width: entry.visualFocus ? 2 : 0; color: "white" }
+                                }
+                                contentItem: Text { leftPadding: 20; text: entry.modelData; color: entry.open ? "white" : look.text; opacity: entry.open || entry.hovered ? 1 : 0.8; verticalAlignment: Text.AlignVCenter; font { family: look.title; pixelSize: look.entry } }
+                                HoverHandler { cursorShape: Qt.PointingHandCursor }
+                            }
+                        }
                     }
-                    contentItem: Text { leftPadding: 20; text: entry.modelData; color: entry.open ? "white" : look.dim; verticalAlignment: Text.AlignVCenter; font { family: look.title; pixelSize: look.tenna ? 23 : 15 } }
-                    HoverHandler { cursorShape: Qt.PointingHandCursor }
                 }
             }
         }
-        AbstractButton {
-            id: file
-            anchors { bottom: version.top; bottomMargin: 10 }
-            width: side.width; height: 42
-            onClicked: jarvis.openConfig()
-            Accessible.name: "Open the config file"
-            background: Rectangle { color: file.hovered ? look.card : "transparent"; border { width: file.visualFocus ? 2 : 0; color: "white" } }
-            contentItem: Text { leftPadding: 20; text: "Config file..."; color: look.dim; verticalAlignment: Text.AlignVCenter; font { family: look.title; pixelSize: look.tenna ? 23 : 15 } }
-            HoverHandler { cursorShape: Qt.PointingHandCursor }
+        // On and off, from every page.
+        Rectangle {
+            id: power
+            anchors { left: parent.left; right: parent.right; bottom: foot.top; margins: 12; bottomMargin: 6 }
+            height: 88; radius: look.round; color: look.card
+            border { width: 1; color: look.line }
+            Rectangle {
+                id: lamp
+                x: 14; y: 18; width: 10; height: 10; radius: look.tenna ? 0 : 5
+                color: doing.starting ? "#f0b429" : !doing.running ? look.dim : doing.muted ? "#e5534b" : "#4cc38a"
+            }
+            Text {
+                anchors { left: lamp.right; leftMargin: 9; right: turn.left; verticalCenter: lamp.verticalCenter }
+                text: doing.starting ? "Waking up" : !doing.running ? "Off" : doing.muted ? "Muted" : doing.gaming ? "Gaming mode" : "Listening"
+                color: look.text; font.pixelSize: 14; elide: Text.ElideRight
+            }
+            Toggle {
+                id: turn
+                look: window.look; width: 50; height: 26
+                anchors { right: parent.right; rightMargin: 12; verticalCenter: lamp.verticalCenter }
+                checked: !!doing.running || !!doing.starting
+                Accessible.name: "Turn him on or off"
+                onToggled: {
+                    checked ? jarvis.start("") : jarvis.stop()
+                    checked = Qt.binding(() => !!doing.running || !!doing.starting)
+                }
+            }
+            AbstractButton {
+                id: mute
+                enabled: !!doing.running
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 8 }
+                height: 32; opacity: enabled ? 1 : 0.4
+                onClicked: jarvis.toggleMute()
+                Accessible.name: contentItem.text
+                background: Rectangle { radius: look.round; color: mute.hovered ? look.line : "transparent"; border { width: mute.visualFocus ? 2 : 1; color: mute.visualFocus ? "white" : look.line } }
+                contentItem: Text { text: doing.muted ? "Unmute the microphone" : "Mute the microphone"; color: look.text; font.pixelSize: 13; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                HoverHandler { cursorShape: Qt.PointingHandCursor }
+            }
         }
-        Text { id: version; anchors { left: parent.left; bottom: parent.bottom; margins: 18 } text: "Version " + jarvis.version; color: look.dim; font.pixelSize: 12 }
+        Item {
+            id: foot
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+            height: 36
+            AbstractButton {
+                id: file
+                x: 12; anchors.verticalCenter: parent.verticalCenter
+                leftPadding: 6; rightPadding: 6; height: 26
+                onClicked: jarvis.openConfig()
+                Accessible.name: "Open the config file"
+                background: Rectangle { radius: look.round; color: file.hovered ? look.card : "transparent"; border { width: file.visualFocus ? 2 : 0; color: "white" } }
+                contentItem: Text { text: "Config file..."; color: look.dim; font.pixelSize: 13; verticalAlignment: Text.AlignVCenter }
+                HoverHandler { cursorShape: Qt.PointingHandCursor }
+            }
+            Text { anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter } text: jarvis.version; color: look.dim; font.pixelSize: 13 }
+        }
     }
 
     Loader {
         id: body
         anchors { left: side.right; right: parent.right; top: parent.top; bottom: parent.bottom }
-        sourceComponent: ({ "Home": home, "Memory": memory, "Routines": routinesPage, "Updates": updates })[window.names[window.page]] || plain
+        sourceComponent: ({ "Home": home, "Chat": chatPage, "Memory": memory, "Routines": routinesPage, "Updates": updates })[window.names[window.page]] || plain
     }
+
+    // ---- the conversation
+    Component { id: chatPage; Chat { look: window.look; he: window.he; doing: window.doing; talk: jarvis.talk } }
 
     // ---- a page with only settings
     component Page: ScrollView {
@@ -88,20 +152,33 @@ ApplicationWindow {
                 id: column
                 anchors { left: parent.left; right: parent.right; top: parent.top; margins: 30 }
                 spacing: 10
-                Text { text: scroll.title; color: look.accent; font { family: look.title; pixelSize: look.big; bold: !look.tenna } }
+                Text { visible: text !== ""; text: scroll.title; color: look.accent; font { family: look.title; pixelSize: look.big } }
                 Text { visible: text !== ""; text: scroll.about; color: look.dim; font.pixelSize: 14; wrapMode: Text.Wrap; Layout.fillWidth: true; Layout.bottomMargin: 6 }
             }
         }
     }
-    component Settings: Repeater {
+    component Settings: Rectangle {
         id: rows
+        visible: all.length > 0
+        Layout.fillWidth: true
+        implicitHeight: list.implicitHeight
+        color: look.card; radius: look.round
+        border { width: 1; color: look.line }
         property string of
-        // Only the values change when something is saved, so the page keeps its place.
-        model: 0
         property var all: window.settingsOf(of)
-        onAllChanged: if (model !== all.length) model = all.length
-        Component.onCompleted: model = all.length
-        delegate: SettingRow { required property int index; look: window.look; setting: rows.all[index] || ({ kind: "none", label: "", help: "", value: "", choices: [] }); Layout.fillWidth: true }
+        ColumnLayout {
+            id: list
+            anchors { left: parent.left; right: parent.right }
+            spacing: 0
+            Repeater {
+                // Only the values change when something is saved, so the page keeps its place.
+                model: 0
+                readonly property int needed: rows.all.length
+                onNeededChanged: model = needed
+                Component.onCompleted: model = needed
+                delegate: SettingRow { required property int index; first: index === 0; look: window.look; setting: rows.all[index] || ({ kind: "none", label: "", help: "", value: "", choices: [] }); Layout.fillWidth: true }
+            }
+        }
     }
     property alias look: look
 
@@ -164,14 +241,25 @@ ApplicationWindow {
                 required property var modelData
                 readonly property bool chosen: jarvis.theme === modelData[0]
                 Layout.fillWidth: true; Layout.preferredWidth: 1
-                implicitHeight: 78
+                implicitHeight: 196
                 onClicked: jarvis.becomes(modelData[0])
                 Accessible.name: modelData[1] + " theme"
-                background: Rectangle { color: choice.chosen ? look.strong : look.card; radius: look.round; border { width: choice.chosen || choice.visualFocus ? 2 : 1; color: choice.chosen ? look.accent : choice.visualFocus ? "white" : look.line } }
-                contentItem: Column {
-                    leftPadding: 16; topPadding: 12; spacing: 2
-                    Text { text: choice.modelData[1]; color: choice.chosen ? look.accent : look.text; font { family: look.title; pixelSize: look.middle } }
-                    Text { text: choice.modelData[2]; color: choice.chosen ? "white" : look.dim; font.pixelSize: 13 }
+                Look { id: own; theme: choice.modelData[0] }
+                background: Rectangle { color: own.back; radius: own.round; border { width: choice.chosen || choice.visualFocus ? 3 : 1; color: choice.visualFocus ? "white" : choice.chosen || choice.hovered ? own.accent : own.line } }
+                contentItem: Item {
+                    clip: true
+                    Panel {
+                        id: small
+                        // Off, so the picture stands still.
+                        theme: choice.modelData[0]; poses: jarvis.pictures; stays: true
+                        reply: ({ tenna: "It's TV time!", jarvis: "At your service.", ultron: "There are no strings on me." })[choice.modelData[0]]
+                        transformOrigin: Item.BottomLeft
+                        scale: (parent.width - 16) / Math.max(1, width)
+                        x: 8; y: 120 - height - (theme === "tenna" ? 0 : 60 - height * scale / 2)
+                    }
+                    Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 3 } height: 66; color: own.side }
+                    Text { x: 16; y: parent.height - 62; text: choice.modelData[1] + (choice.chosen ? ", on now" : ""); color: own.accent; font { family: own.title; pixelSize: own.middle } }
+                    Text { x: 16; y: parent.height - 32; width: parent.width - 28; elide: Text.ElideRight; text: choice.modelData[2]; color: own.dim; font.pixelSize: 13 }
                 }
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
             }
@@ -240,7 +328,7 @@ ApplicationWindow {
                 "name": "Say “Hey Jarvis” out loud, the way you normally talk.",
                 "quiet": "He hears nothing, or almost nothing. Check that the right microphone is picked" + (windows ? ", and that Windows lets desktop apps use it" : "") + ". Then turn him off and on, and say “Hey Jarvis” again.",
                 "unclear": "The microphone works, but he hasn't heard his name yet. Say “Hey Jarvis” again, a bit closer or slower.",
-                "muted": "His microphone is off. Click “Unmute the microphone” below.",
+                "muted": "His microphone is off. Click “Unmute the microphone” at the bottom left.",
                 "gone": "He turned off. That usually means he found no microphone. Plug one in, then turn him on again.",
                 "sound": "He heard you. Now listen...",
                 "heard": "He just made a sound. Did you hear it?",
@@ -283,67 +371,78 @@ ApplicationWindow {
     Component {
         id: home
         Page {
-            title: doing.starting ? "Waking up..." : !doing.running ? window.he + " is off" : doing.muted ? "The microphone is off" : doing.gaming ? "Listening, in gaming mode" : "Listening"
-            about: doing.starting ? "The first time, he downloads his speech models, so it can take a few minutes."
-                : jarvis.setup.running ? "He turns on by himself when this is done."
-                : jarvis.needsSetup ? "He needs to be set up once. After that you can just talk to him."
-                : !doing.running ? "Turn him on, and you can close this window. He keeps listening."
-                : "Say “" + window.he + ", open Discord”. You can close this window, and he keeps listening."
-
-            Item {
+            title: ""
+            Stage {
                 id: stage
+                look: window.look
                 Layout.fillWidth: true
-                // The Tenna drawing keeps room above him for long answers.
-                implicitHeight: (look.tenna && hero.reply.length < 200 ? 284 : hero.height) * hero.scale
-                clip: true
-                Panel {
-                    id: hero
-                    theme: jarvis.theme
-                    poses: jarvis.pictures
-                    transformOrigin: Item.TopLeft
-                    scale: Math.min(1, stage.width / Math.max(1, width))
-                    x: (stage.width - width * scale) / 2
-                    y: stage.height - height * scale
-                    stays: true
-                    property int turn: 0
-                    function refresh() {
-                        const on = doing.running, busy = on && (doing.mode === "listening" || doing.mode === "thinking")
-                        const words = !on ? (doing.starting ? "One moment. I'm getting ready." : "Zzz...") : doing.reply || (look.tenna ? "Your host is ready, folks!" : look.ultron ? "There are no strings on me." : "At your service.")
-                        const next = [busy ? doing.mode : "done", on ? doing.heard || "" : "", busy ? "" : words]
-                        if (mode === next[0] && heard === next[1] && reply === next[2]) return
-                        show({ number: ++turn, mode: next[0], heard: next[1], reply: next[2] })
+                implicitHeight: 430
+                Column {
+                    x: 24; y: 18; width: parent.width - 48; spacing: 4
+                    Text { text: doing.starting ? "Waking up..." : !doing.running ? window.he + " is off" : doing.muted ? "The microphone is off" : doing.gaming ? "Listening, in gaming mode" : "Listening"; color: look.accent; font { family: look.title; pixelSize: look.big } }
+                    Text {
+                        width: parent.width; wrapMode: Text.Wrap; color: look.text; opacity: 0.85; font.pixelSize: 14
+                        text: doing.starting ? "The first time, he downloads his speech models, so it can take a few minutes."
+                            : jarvis.setup.running ? "He turns on by himself when this is done."
+                            : jarvis.needsSetup ? "He needs to be set up once. After that you can just talk to him."
+                            : !doing.running ? "Turn him on, and you can close this window. He keeps listening."
+                            : "Say “" + window.he + ", open Discord”. You can close this window, and he keeps listening."
                     }
-                    Component.onCompleted: refresh()
-                    onThemeChanged: refresh()
+                    Item { width: 1; height: 6 }
+                    Push { visible: !doing.running && !jarvis.needsSetup && !jarvis.setup.running; look: window.look; main: true; enabled: !doing.starting; text: "Turn him on"; onClicked: jarvis.start("") }
+                }
+                Item {
+                    anchors { fill: parent; topMargin: 124; bottomMargin: 12; leftMargin: 20; rightMargin: 20 }
+                    clip: true
+                    Panel {
+                        id: hero
+                        theme: jarvis.theme
+                        poses: jarvis.pictures
+                        transformOrigin: Item.Bottom
+                        scale: Math.min(1, parent.width / Math.max(1, width), parent.height / Math.max(1, look.tenna ? 290 : height))
+                        x: (parent.width - width) / 2
+                        y: look.tenna ? parent.height - height : parent.height - height - (parent.height - height * scale) / 2
+                        stays: true
+                        property int turn: 0
+                        function refresh() {
+                            const on = doing.running, busy = on && (doing.mode === "listening" || doing.mode === "thinking")
+                            const words = !on ? (doing.starting ? "One moment. I'm getting ready." : "Zzz...") : doing.reply || (look.tenna ? "Your host is ready, folks!" : look.ultron ? "There are no strings on me." : "At your service.")
+                            const next = [busy ? doing.mode : "done", on ? doing.heard || "" : "", busy ? "" : words]
+                            if (mode === next[0] && heard === next[1] && reply === next[2]) return
+                            show({ number: ++turn, mode: next[0], heard: next[1], reply: next[2] })
+                        }
+                        Component.onCompleted: refresh()
+                        onThemeChanged: refresh()
+                    }
                 }
                 Connections { target: jarvis; function onNews() { hero.refresh() } }
+            }
+            RowLayout {
+                visible: !jarvis.needsSetup && !jarvis.setup.running
+                spacing: 8
+                Field {
+                    id: typed
+                    look: window.look; Layout.fillWidth: true; implicitHeight: 46; font.pixelSize: 15
+                    placeholderText: doing.running ? "Type to him: open Steam and Discord" : "Type a command: open Steam and Discord"
+                    onAccepted: go.clicked()
+                }
+                Push { id: go; look: window.look; main: true; implicitHeight: 46; text: "Send"; enabled: typed.text.trim() !== "" && !waiting && !doing.starting; property bool waiting: false; onClicked: if (enabled) { if (!doing.running) { waiting = true; answer.text = "..." } window.tell(typed.text); typed.text = "" } }
+            }
+            Label { id: answer; visible: text !== "" && !doing.running; textFormat: Text.PlainText }
+            Connections { target: jarvis; function onAnswered(command, words) { go.waiting = false; answer.text = words } }
+            Flow {
+                visible: !!doing.running
+                Layout.fillWidth: true; spacing: 8
+                Push { look: window.look; text: doing.gaming ? "Leave gaming mode" : "Gaming mode"; onClicked: jarvis.gaming(!doing.gaming) }
+                Repeater {
+                    model: ["Good morning", "What can you do?", "What should I play?", "Let's play trivia"]
+                    Push { required property string modelData; look: window.look; text: modelData; onClicked: window.tell(modelData) }
+                }
+                Push { look: window.look; visible: jarvis.test === ""; text: "Test him"; onClicked: jarvis.startTest() }
             }
             SetupCard { visible: jarvis.needsSetup || jarvis.setup.running; skippable: true; Layout.fillWidth: true }
             TestCard { visible: jarvis.test !== ""; Layout.fillWidth: true }
             AskCard { visible: jarvis.asksHowToAct && !jarvis.setup.running && (jarvis.test === "" || jarvis.test === "done"); Layout.fillWidth: true }
-            Flow {
-                visible: !jarvis.needsSetup && !jarvis.setup.running
-                Layout.fillWidth: true; Layout.topMargin: 4; spacing: 8
-                Push { look: window.look; main: !doing.running; text: doing.running || doing.starting ? "Turn off" : "Turn on"; onClicked: doing.running || doing.starting ? jarvis.stop() : jarvis.start("") }
-                Push { look: window.look; visible: !!doing.running; text: doing.muted ? "Unmute the microphone" : "Mute the microphone"; onClicked: jarvis.toggleMute() }
-                Push { look: window.look; visible: !!doing.running; text: doing.gaming ? "Leave gaming mode" : "Gaming mode"; onClicked: jarvis.gaming(!doing.gaming) }
-                Push { look: window.look; visible: !!doing.running && jarvis.test === ""; text: "Test him"; onClicked: jarvis.startTest() }
-            }
-            Card {
-                Layout.fillWidth: true
-                RowLayout {
-                    spacing: 8
-                    Field {
-                        id: typed
-                        look: window.look; Layout.fillWidth: true
-                        placeholderText: "Or type a command: open Steam and Discord"
-                        onAccepted: go.clicked()
-                    }
-                    Push { id: go; look: window.look; main: true; text: "Go"; enabled: typed.text.trim() !== "" && !waiting; property bool waiting: false; onClicked: if (enabled) { waiting = true; answer.text = "..."; jarvis.command(typed.text); typed.text = "" } }
-                }
-                Label { id: answer; visible: text !== ""; textFormat: Text.PlainText }
-                Connections { target: jarvis; function onAnswered(command, words) { go.waiting = false; answer.text = words } }
-            }
             Card {
                 visible: !jarvis.inMenu
                 Layout.fillWidth: true
@@ -368,7 +467,7 @@ ApplicationWindow {
         Page {
             title: "Memory"
             about: "What he knows about you. It is only on this PC, and he adds to it while you talk."
-            Label { text: "Important memories"; font.family: look.font; font.pixelSize: 20; color: look.accent }
+            Label { text: "Important memories"; font.family: look.title; font.pixelSize: look.middle; color: look.accent }
             Label { visible: jarvis.facts.length === 0; text: "Nothing yet. Tell him something, or add it here." }
             Repeater {
                 model: jarvis.facts
@@ -387,7 +486,7 @@ ApplicationWindow {
                 Field { id: fact; look: window.look; Layout.fillWidth: true; placeholderText: "My favorite game is Terraria"; onAccepted: add.clicked() }
                 Push { id: add; look: window.look; main: true; text: "Remember"; enabled: fact.text.trim() !== ""; onClicked: if (enabled) { jarvis.remember(fact.text); fact.text = "" } }
             }
-            Label { text: "This chat"; font.family: look.font; font.pixelSize: 20; color: look.accent; Layout.topMargin: 18 }
+            Label { text: "This chat"; font.family: look.title; font.pixelSize: look.middle; color: look.accent; Layout.topMargin: 18 }
             Label { color: look.dim; font.pixelSize: 13; text: "Temporary. He forgets these half an hour after you stop talking, unless you keep them." }
             Label { visible: jarvis.chatNotes.length === 0; text: "Nothing right now." }
             Repeater {
