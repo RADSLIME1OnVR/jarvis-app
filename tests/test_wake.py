@@ -33,14 +33,14 @@ def ears(theme="tenna"):
     ],
 )
 def test_tenna_is_another_name_for_jarvis(heard, woken, command):
-    assert ears()._as_jarvis(heard, woken) == command
+    assert ears().as_jarvis(heard, woken) == command
 
 
 def test_only_the_tenna_theme_has_that_name():
     assert ears()._named("Tenna, open Steam") and ears()._named("Jarvis, open Steam")
     assert not ears(theme="jarvis")._named("Tenna, open Steam")
     assert not ears()._named("Ten of them are open")
-    assert ears(theme="jarvis")._as_jarvis("Tenna, open Steam", True) == "Tenna, open Steam"
+    assert ears(theme="jarvis").as_jarvis("Tenna, open Steam", True) == "Tenna, open Steam"
 
 
 def test_tenna_is_never_sure_by_sound_alone():
@@ -91,8 +91,8 @@ def test_misheard_name_needs_the_right_sound_too(monkeypatch, score, said, done)
 
 def test_ultron_has_his_own_name():
     made = ears(theme="ultron")
-    assert made._as_jarvis("Ultron, open Steam.", True) == "Jarvis, open Steam." and made.called == "Ultron"
-    assert made._as_jarvis("Hey Altron, pause the music.", True) == "Hey Jarvis, pause the music."
+    assert made.as_jarvis("Ultron, open Steam.", True) == "Jarvis, open Steam." and made.called == "Ultron"
+    assert made.as_jarvis("Hey Altron, pause the music.", True) == "Hey Jarvis, pause the music."
     assert not made._named("Tenna, open Steam") and not ears(theme="tenna")._named("Ultron, open Steam")
 
 

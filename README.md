@@ -148,14 +148,14 @@ Experimental (new, may still change; each has a switch on the Experimental page)
 - Lists: "Jarvis, add milk and eggs to my shopping list", "what's on my to-do list?", "cross off milk from my shopping list", "clear my shopping list"
 - Math and units: "what's 15 percent of 80?", "12 times 7", "how many ounces in 2 pounds?", "70 fahrenheit in celsius"
 - Let him pick: "flip a coin", "roll two dice", "pick pizza or tacos", "what should I play?" (one of your installed Steam games, rather one you left alone for a while)
-- Dictation: "start dictation", and he types every sentence into the window you are using. "Press enter" on its own presses Enter. Say "stop" when you're done; after a quiet minute he stops by himself.
+- Dictation: "start dictation", and he types every sentence into the window you are using. "Press enter" on its own presses Enter. He says "Go ahead" and types from then on, also if you started it on the Chat page. Say "stop" when you're done; after a quiet minute he stops by himself.
 - Voice notes: "take a note", "note that the boss is weak to fire", "what did I write down today?", "read my last note", "delete that note". They are in `Jarvis notes.md` in your Documents folder.
 - Reading: "read this to me" reads the text you selected, or what you copied. Selected text needs `wl-clipboard` on Linux; on Windows, copy it first.
 - Days: "how many days until Christmas?", "what day is July 4th?"
-- Downloads: "tell me when my download is done", "how far is my download?" He watches your Downloads folder and Steam.
+- Downloads: "tell me when my download is done", "how far is my download?" If it hasn't started yet, he waits ten minutes for one. He watches your Downloads folder and Steam.
 - Files: "find my file called castle", "find the video named boss fight in downloads". He asks before he opens it. For programs he only opens the folder.
 - Game news: "what's new in Terraria?" reads the latest announcement for an installed Steam game.
-- Clocks: "what time is it in Tokyo?", "start a stopwatch", "stop the stopwatch"
+- Clocks: "what time is it in Tokyo?", "start a stopwatch", and then just "stop", without his name
 - Study: "quiz me on my history notes" asks five questions from a document in Downloads, Documents or Desktop, or from your library, and checks your answers. It needs the brain, and he can make mistakes.
 - YouTube: "learn what I like from my YouTube" (or "from my YouTube history", or "my subscriptions"). He opens the page in your browser, scrolls through it, reads the titles and tells you what he thinks you are into. Only if you say yes does he remember it, on the Memory page. It takes half a minute or more, needs the brain, and works best if you are signed in to YouTube.
 - "What should I watch?" picks something he learned from your YouTube, and brings it up there if you say yes.
@@ -215,6 +215,14 @@ Jarvis can also type into the window you are using (KDE Plasma 6.8 or newer):
 - "Hey Jarvis, press enter"
 
 It only presses Enter when you ask. Check which window is active first, because pressing Enter in a terminal runs the command.
+
+### When he hears you wrong
+
+- "No, I said weak to fire", right after a mistake, does the last thing again with the right words, and he remembers the word he got wrong. It only works within a few seconds, or with his name in front.
+- "I'm sick" (or the switch on the Voice page) is for a cold or a hoarse voice: he waits longer, listens a second time when something makes no sense, checks your notes for misheard words, and asks "Did you mean ...?" Say "I'm better" to go back.
+- If he cuts you off, set "When you pause while talking" on the Voice page to "He waits longer", or `jarvis set wait patient`.
+- "Dravis", "Travis" and similar at the start count as his name when it sounded like it.
+- What he learned from your corrections is in `heard.json` next to your config. Delete the file to forget it.
 
 You can also say his name last: "Open Discord, Jarvis" or "What time is it, Jarvis?" Stop talking after his name. It only works for things that begin like a request or a question, so "I told him about Jarvis" does nothing. For this he keeps the last 12 seconds of sound in memory and checks each sentence for his name when you stop talking. That happens on your PC only, and he never shows or saves a sentence that wasn't for him. In gaming mode he only checks when something sounded like his name, to leave the processor to the game, so there it is safer to say his name first. To turn it off: `jarvis set name_last false`, or the switch on the Voice page.
 

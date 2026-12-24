@@ -7,8 +7,8 @@ from dataclasses import dataclass
 
 from .commands import Reply
 
-YES = re.compile(r"^(?:yes|yeah|yep|yup|sure|do it|go ahead|yes (?:please|do it|sure|go ahead|shut it down|restart it)|i m sure|sounds good)$")
-NO = re.compile(r"^(?:no|nope|no (?:thanks|thank you)|never ?mind|don t(?: do (?:it|that))?|cancel(?: (?:it|that|the .+))?|stop(?: it)?)$")
+YES = re.compile(r"^(?:(?:yes|yeah|yep|yup)(?: (?:yes|yeah|yep|yup))+|yes|yeah|yep|yup|sure|do it|go ahead|yes (?:please|do it|sure|go ahead|shut it down|restart it)|i m sure|sounds good)$")
+NO = re.compile(r"^(?:no(?: no)+|no|nope|no (?:thanks|thank you)|never ?mind|don t(?: do (?:it|that))?|cancel(?: (?:it|that|the .+))?|stop(?: it)?)$")
 
 
 @dataclass

@@ -67,12 +67,13 @@ def test_finds_files(monkeypatch, tmp_path):
 
 
 def test_time_elsewhere(monkeypatch):
-    monkeypatch.setattr(web, "_get", lambda url, **q: {"results": [{"name": "Tokyo", "country": "Japan", "timezone": "Asia/Tokyo", "latitude": 1, "longitude": 1}]} if q["name"] == "tokyo" else {})
-    assert say("what time is it in Tokyo?").endswith("in Tokyo, Japan.") and say("what's the time in Tokyo right now")
+    monkeypatch.setattr(web, "_get", lambda url, **q: {"results": [{"name": "Castleton", "country": "Norway", "timezone": "Europe/Oslo", "latitude": 1, "longitude": 1}]} if q["name"] == "castleton" else {})
+    assert say("what time is it in Castleton?").endswith("in Castleton, Norway.") and say("what's the time in Tokyo right now")
     assert say("what time is it in blurgh") is None and say("what time is it") is None
 
 
 def test_stopwatch(monkeypatch):
+    monkeypatch.setattr(clocks, "_stopped", 0.0)
     assert "isn't running" in say("stop the stopwatch") and say("how long has it been") is None
     say("start a stopwatch")
     clocks._since -= 65

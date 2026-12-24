@@ -2,7 +2,7 @@
 
 import re
 
-from . import aloud, clocks, countdown, dictation, downloads, feed, finder, gamenews, lists, maths, notes, picks, quiz, screentime
+from . import aloud, careful, clocks, countdown, dictation, downloads, feed, finder, gamenews, games, lists, maths, notes, picks, quiz, screentime
 from .apps import load_config, normalize
 from .commands import WAKE, Reply, strip_wake_word
 from .memory import Memory
@@ -31,6 +31,9 @@ def is_on(name: str, usual: bool = True) -> bool:
 def handle_experimental(text: str, brain=None) -> Reply | None:
     command = normalize(strip_wake_word(text) or text)
     said = re.sub(r"[\s.!?]+$", "", WAKE.sub("", text.strip(), count=1))
+    if reply := careful.handle(command):
+        return reply
+    notes.tidy = (lambda words: careful.tidy(words, brain, games.now() or "")) if brain and careful.is_on() else str
     for name, usual, handle in FEATURES:
         if (name == "screen_time" or is_on(name, usual)) and (reply := handle(command, said)):
             return reply
@@ -44,6 +47,22 @@ def handle_experimental(text: str, brain=None) -> Reply | None:
     if feed.SUGGEST.match(command) and is_on("youtube_taste"):
         return feed.suggest(brain.memory if brain else Memory())
     return None
+
+
+VAGUE = {"ANY", "BARE_STOP", "STOP", "NAME", "LINE", "LIKED", "NOT_A_VIDEO", "COMMAND", "ABOUT_IT"}  # patterns that also fit other sentences, or aren't about sentences
+
+
+def is_about(text: str) -> bool:
+    """Whether one of these features knows this command. Nothing is done yet."""
+    command = normalize(strip_wake_word(text) or text)
+    if careful.SICK.match(command) or careful.WELL.match(command):
+        return True
+    for module in (aloud, clocks, countdown, dictation, downloads, feed, finder, gamenews, lists, notes, picks, quiz, screentime):
+        for name, value in vars(module).items():
+            patterns = value if isinstance(value, list) else [value]
+            if name.isupper() and name not in VAGUE and any(isinstance(p, re.Pattern) and p.pattern.startswith("^") and p.match(command) for p in patterns):
+                return True
+    return False
 
 
 def _with_brain(handle, command: str, said: str, brain) -> Reply | None:

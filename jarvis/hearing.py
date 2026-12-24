@@ -9,18 +9,25 @@ from .commands import QUESTION, WAKE, strip_wake_word, text_to_type
 
 # How much likelier a word becomes, on the model's own scale. Measured with noisy recordings: more than this and it hears
 # commands in ordinary sentences.
-START, REST, COMMAND = 1.0, 3.0, 3.0
+START, REST, COMMAND, YES_OR_NO = 1.0, 3.0, 3.0, 3.0
 OPENINGS = (
     "open", "close", "play", "pause", "pause the music", "skip this song", "clip that", "gaming mode", "normal mode", "change into Tenna", "change into Jarvis", "change into Ultron",
     "deafen me on Discord", "undeafen me", "mute me", "unmute me", "set the volume to", "minimize", "maximize", "take a screenshot", "type", "search", "search for",
     "analyze this", "turn on your screen", "turn off your screen", "remember that", "go to", "what", "how", "when I say", "save this playlist as", "switch to", "switch to my headset",
     "switch to my speakers", "lock the PC", "shut down the PC", "turn the brightness", "turn on Bluetooth", "open the first result", "open the second result", "open the third result", "put it in full screen", "summarize this", "summarize the document", "run diagnostics", "set a timer for", "set an alarm for", "remind me to", "cancel the timer", "organize my desktop", "organize my downloads", "put the files back", "what do my notes say about", "show my last clip", "how was my last session", "open the game folder", "save my workspace as", "restore my workspace", "what's on my clipboard", "paste that", "copy that",
+    "start dictation", "stop dictation", "start a stopwatch", "stop the stopwatch", "take a note", "take a note that", "what did I write down", "find my file called", "find the video called", "tell me when my download is done",
+    "quiz me on my", "test me on my", "what time is it in", "how many days until", "remind me", "add milk to my shopping list", "what's on my shopping list", "flip a coin", "roll a dice", "roll two dice", "pick a number", "what should I play",
+    "learn what I like from my YouTube", "read this to me", "what's new in", "who just messaged me", "read my messages", "read my last message", "what did I miss", "start recording", "stop recording", "mark that", "that was funny", "give me title ideas for",
+    "I'm stuck", "I need a hint", "give me a hint", "another hint", "I give up", "tell me a joke", "search for the best", "how do I beat", "lock the computer", "close everything", "turn the volume up", "turn the volume down", "make a backup",
+    "I'm sick", "I'm better", "no, I said", "did you mean", "how much battery", "empty the trash", "log out", "focus for", "screen time",
 )  # fmt: skip
 # Whole commands that mean the same however they are misheard. Only those that are easy to undo.
 FIXED = (
     "clip that", "gaming mode", "normal mode", "change into tenna", "change into jarvis", "change into ultron", "deafen me", "undeafen me", "deafen me on discord", "undeafen me on discord",
     "mute me", "unmute me", "mute me on discord", "unmute me on discord", "pause the music", "skip this song", "next song", "take a screenshot", "turn on your screen",
     "turn off your screen", "what channel am i in",
+    "start dictation", "stop dictation", "start a stopwatch", "start the stopwatch", "stop the stopwatch", "who just messaged me", "read my last message", "what did i miss", "flip a coin", "read this to me", "tell me when my download is done",
+    "learn what i like from my youtube", "start recording", "stop recording", "what should i play", "what should i watch", "tell me a joke", "open discord and mute me",
 )  # fmt: skip
 CLOSE_ENOUGH = 0.78
 
@@ -35,6 +42,8 @@ class Hints:
             self.pieces.setdefault(piece, []).append(number)
         self.anywhere: dict[str, set[str]] = {}
         self.openings = self._table(f"{hey}Jarvis{comma} {words}" for hey in ("", "Hey ") for comma in (",", "") for words in OPENINGS)
+        self.answers = self._table(("Yes.", "Yes, please.", "No.", "No, thanks.", "Jarvis, yes.", "Jarvis, no."))
+        self.asked = False  # whether he just asked a yes or no question
         self.on = True  # off while checking whether somebody said his name at all
         self.known: dict[tuple[int, ...], dict[int, float]] = {}
         self.names: frozenset[str] = frozenset()
@@ -65,6 +74,10 @@ class Hints:
         if names != self.names:
             self.names, self.anywhere, self.known = names, self._table(names), {}
 
+    def expect_answer(self, asked: bool) -> None:
+        if asked != self.asked:
+            self.asked, self.known = asked, {}
+
     def _likelier(self, before: tuple[int, ...]) -> dict[int, float]:
         if before in self.known:
             return self.known[before]
@@ -80,7 +93,10 @@ class Hints:
 
         for start in [i for i, letter in enumerate(text) if letter == " "] + [len(text)]:
             add(self.anywhere.get(text[start:], ()), REST if start < len(text) else START)
-        add(self.openings.get(text, ()), COMMAND)
+        if self.asked:
+            add(self.answers.get(text, ()), YES_OR_NO)
+        else:
+            add(self.openings.get(text, ()), COMMAND)
         self.known[before] = found
         return found
 
@@ -98,7 +114,7 @@ def names_here(apps: list[App]) -> list[str]:
 
 BASE = {
     "typing": "type", "typed": "type", "closing": "close", "closed": "close", "paused": "pause", "pausing": "pause", "skipped": "skip", "played": "play",
-    "opened": "open", "opens": "open", "opening": "open", "searched": "search", "launched": "launch", "started": "start", "created": "create",
+    "opened": "open", "opens": "open", "opening": "open", "searched": "search", "launched": "launch", "started": "start", "starts": "start", "stops": "stop", "plays": "play", "closes": "close", "takes": "take", "reads": "read", "finds": "find", "adds": "add", "locked": "lock", "added": "add", "created": "create",
     "minimized": "minimize", "minimised": "minimize", "maximized": "maximize", "maximised": "maximize", "analyzed": "analyze", "analysed": "analyze",
     "muted": "mute", "unmuted": "unmute", "deafened": "deafen", "changed": "change", "changing": "change", "switched": "switch", "clipped": "clip",
     "turned": "turn", "resumed": "resume", "remembered": "remember", "stopped": "stop", "showed": "show", "moved": "move", "saved": "save",
@@ -116,7 +132,7 @@ def fix_verb(text: str) -> str:
     return VERB.sub(base, text)
 
 
-FIRST = re.compile(r"^(?P<hey>\W*(?:(?:hey|hi|h|a|okay|ok|yo|so|um|uh)\b\W+)*)(?P<name>(?:j|g|dj|ch|y)[a-z]{3,7})\b(?!'|\W+(?:is|was|has|had|and|said|says|will|did|does|told|got|came|went)\b)", re.IGNORECASE)  # fmt: skip
+FIRST = re.compile(r"^(?P<hey>\W*(?:(?:hey|hi|h|a|okay|ok|yo|so|um|uh)\b\W+)*)(?P<name>(?:j|g|dj|ch|y|dr?|tr?|sh|z)[a-z]{3,7})\b(?!'|\W+(?:is|was|has|had|and|said|says|will|did|does|told|got|came|went)\b)", re.IGNORECASE)  # fmt: skip
 
 
 def like_jarvis(text: str, alike: float) -> str | None:

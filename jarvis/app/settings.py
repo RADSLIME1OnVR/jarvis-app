@@ -40,6 +40,8 @@ PAGES: dict[str, list[Setting]] = {
         Setting("speak", "When he talks", kind="choice", usual="sometimes", choices=(("sometimes", "When there is something to tell"), ("always", "Always, also after typing"), ("never", "Never"))),
         Setting("conversation", "Keep listening after an answer", "So you can reply without saying his name."),
         Setting("name_last", "Let me say his name last", "\"Open Discord, Jarvis\" works too. For this he checks every sentence for his name, only on this PC, and saves none of them. In games, say his name first."),
+        Setting("wait", "When you pause while talking", "If he cuts you off, let him wait longer. Quick answers sooner.", "choice", "normal", (("quick", "He answers quickly"), ("normal", "He waits a moment"), ("patient", "He waits longer"))),
+        Setting("sick_voice", "Sick voice", "For a cold or a hoarse voice. He waits longer, listens twice when something makes no sense, and asks \"did you mean ...?\" You can also say \"I'm sick\" and \"I'm better\".", usual=False),
         Setting("words", "Unusual names he should recognize", "Put commas between them.", "list", ()),
     ],
     "Personality": [
@@ -90,7 +92,7 @@ PAGES: dict[str, list[Setting]] = {
         Setting("downloads", "Watch my downloads", "\"Tell me when my download is done\", for your Downloads folder and Steam."),
         Setting("find_files", "Find files", "\"Find my file called castle\", \"find the video named boss fight\"."),
         Setting("game_news", "Game news", "\"What's new in Terraria?\" For your installed Steam games. Steam gets the game's number."),
-        Setting("clocks", "World clock and stopwatch", "\"What time is it in Tokyo?\", \"start a stopwatch\"."),
+        Setting("clocks", "World clock and stopwatch", "\"What time is it in Tokyo?\", \"start a stopwatch\". To stop it, just say stop."),
         Setting("quiz", "Quiz me on my notes", "\"Quiz me on my history notes\". He reads the document on this PC, asks five questions and checks your answers. Needs the brain."),
         Setting("youtube_taste", "Get to know me from YouTube", "\"Learn what I like from my YouTube\", or from your YouTube history. He opens the page, reads the titles and tells you what he thinks. He only remembers it if you say yes, and it stays on this PC. Needs the brain."),
         Setting("break_every", "Remind me to take a break from games", "He speaks up in gaming mode too, but not in focus mode.", "choice", "0", (("0", "Never"), ("30", "Every 30 minutes"), ("60", "Every hour"), ("90", "Every hour and a half"), ("120", "Every 2 hours"))),

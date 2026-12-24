@@ -14,12 +14,13 @@ NAME = "Jarvis notes.md"
 WAIT = 45  # seconds in which the next words are the note
 TAKE = re.compile(r"^(?:please |can you |could you )*(?:(?:take|make|write|add|start) (?:down )?(?:a |another )?(?:quick |new )?note|write (?:this|something) down|note this(?: down)?)(?P<rest> .+)?$")
 DOWN = re.compile(r"^(?:please |can you |could you )*(?:note(?: down)?|write down|jot down) (?:that )?(?P<rest>.+)$")
-READ = re.compile(r"^(?:read(?: me)?|what(?: is| are| s|s)?|show(?: me)?|tell me) (?:in |on )?my (?:(?P<last>last|latest) )?(?:(?:voice|jarvis) )?notes?(?: (?:from )?(?P<when>today|yesterday))?$|^what did i (?:write|note) down(?: (?P<day>today|yesterday))?$|^what was my last note$")
+READ = re.compile(r"^(?:read(?: me)?|what(?: is| are| were| was| s|s)?|show(?: me)?|tell me) (?:in |on )?my (?:(?P<last>last|latest) )?(?:(?:voice|jarvis) )?notes?(?: (?:from )?(?P<when>today|yesterday))?$|^what did i (?:write|note) down(?: (?P<day>today|yesterday))?$|^what was my last note$")
 OPEN = re.compile(r"^(?:open|show me) my (?:voice|jarvis) notes(?: file)?$")
 FORGET = re.compile(r"^(?:delete|remove|scratch) (?:my |the |that )?(?:last )?(?:voice )?note$")
 LINE = re.compile(r"^- (\d{4}-\d\d-\d\d) (\d\d:\d\d): (.+)$", re.MULTILINE)
 
 _waiting = 0.0
+tidy = str  # what puts misheard words right, if there is something
 
 
 def file() -> Path:
@@ -34,7 +35,7 @@ def load() -> list[tuple[str, str, str]]:
 
 
 def _add(words: str) -> Reply:
-    words = words.strip(" .,:;")
+    words = tidy(words).strip(" .,:;")
     words = words[:1].upper() + words[1:]
     path = file()
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -92,3 +93,11 @@ def handle(command: str, said: str) -> Reply | None:
             return Reply("What should I write down?", chat=True)
         return _add(_as_said(rest, said))
     return None
+
+
+def is_waiting() -> bool:
+    return time.monotonic() < _waiting
+
+
+def is_about(command: str) -> bool:
+    return bool(TAKE.match(command) or DOWN.match(command))

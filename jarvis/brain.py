@@ -4,6 +4,7 @@ The model never controls the PC itself. It can only ask for the actions listed i
 Jarvis checks each one before doing it.
 """
 
+import difflib
 import json
 import random
 import os
@@ -19,7 +20,7 @@ from pathlib import Path
 from .casual import ACTIONS, is_hint
 from .apps import CONFIG, App, match_app, nicknames, normalize
 from .commands import COMMAND, is_question
-from . import games, load, sight, web
+from . import careful, games, load, sight, web
 from .commands import Reply, start
 from .focus import active_title
 from .history import note_error
@@ -216,6 +217,8 @@ ASK_BACK = (
 DONT_ASK = " Don't ask a question back."
 ACT = "If one of your tools can do this, call it now and write nothing."
 REMINDER = "If this needs a tool, call it and write nothing. Otherwise answer in one or two short sentences that sound {}. Only true things: no made-up facts, not even as a joke."
+CHATTING = "This is small talk, so react to exactly what the user just said, the way a good friend with your character would, in one or two short, relaxed sentences that sound {}. Agree if they corrected you. Say nothing you said before, and make nothing up."
+AGAIN = "You said almost the same before. React to the newest message in a new way, in one short, friendly sentence, and accept what the user says about you."
 OPENERS = ("What are you up to?", "How is your day going?", "What are we doing today?")
 OWN_WINDOW = "Ignore your own settings window if it is on it. "
 # Small models like to fill in what they can't see with a story, so this is only about looking, without the chat or the list of apps.
@@ -237,6 +240,10 @@ Use open_apps when the user wants an app, or wants to do something that one of t
 When they ask you to type, write or say something in a chat or document, use type_text with only the words to type, and \
 make up the words yourself if they want you to. It goes into the window they already have open, so don't open an app for it. \
 For questions and chatting, just answer. Facts that rarely change, you know yourself. \
+When the user just talks, talk along like a good friend: react to what they really said, with everyday words and contractions. \
+If they correct you, they are right: say so and go on from there. Never say the same thing twice.
+About yourself: you are a program on this PC that keeps getting better through updates, and you still make mistakes, such as hearing a word wrong. \
+Some users build you themselves. If somebody works on an update for you, that is good news: be glad and curious what it brings. Never claim to be perfect, finished or at peak efficiency.
 Being right comes first: joke about what is true, but never make up a fact, and say so when you aren't sure.
 You can only open apps, search in them, and type. If asked for anything else on the PC, say you can't do that yet. \
 {internet}
@@ -575,7 +582,7 @@ class Brain:
     def _so_far(self, words: str) -> None:
         """Pass on the sentences that are complete. An answer that only claims to have done something is held back."""
         done = finished_part(self._spoken({"content": words}))
-        if self.speak_part and len(done) > max(len(self.spoken), 11) and done.startswith(self.spoken) and not CLAIMS.match(done) and not PROMISE.match(done):
+        if self.speak_part and len(done) > max(len(self.spoken), 11) and not self._said_before(done) and done.startswith(self.spoken) and not CLAIMS.match(done) and not PROMISE.match(done):
             part, self.spoken = done[len(self.spoken) :].strip(), done
             self.speak_part(part)
 
@@ -727,9 +734,12 @@ class Brain:
             reminder = ACT
         else:
             curious = not look and self._curious(text)
-            how = REMINDER.format(self.personality.reminder)
+            chatting = not look and not is_question(text) and not COMMAND.match(text)
+            how = (CHATTING if chatting else REMINDER).format(self.personality.reminder)
             reminder = how + (ASK_BACK if curious else DONT_ASK if self.asked or not self.asks_back else "") + self._reminder()
         before = f"(The user's commands just before this, already done: {'; '.join(self.commands)})\n" if self.commands else ""
+        if careful.is_on():
+            before += "(The user has a cold, so a word may have been written down wrong. If one makes no sense, take the word that sounds alike and does, or ask what they meant.)\n"
         if game := games.now():
             before += f"(The user is playing {game} right now.)\n"
         now = question | {"content": f"{before}{question['content']}\n({reminder})"}
@@ -783,6 +793,9 @@ class Brain:
             # No tools this time: a web page must never be able to make Jarvis type or open something.
             asked = {"role": "assistant", "content": "", "tool_calls": [{"function": f} for f in lookups[:2]]}
             answer = {"content": self._chat([*messages, asked, *found], live=True).get("content", "")}
+        if not answer.get("tool_calls") and not self.spoken and self._said_before(self._spoken(answer)):
+            again = self._chat([*messages[:-1], question | {"content": f"{before}{question['content']}\n({AGAIN})"}])
+            answer = {"content": self._spoken(again) or answer.get("content", "")}
         reply = self._act(text, answer, apps, aliases, launch, type_text, search)
         self._keep(before, question, answer, reply)
         if reply.chat and OFFER.search(reply.text):
@@ -794,6 +807,11 @@ class Brain:
         self.chat.keep_going()
         self._learn_later(text)
         return reply
+
+    def _said_before(self, words: str) -> bool:
+        """Whether this is nearly one of his last answers. Small models like to insist."""
+        said = [m["content"] for m in getattr(self, "history", []) if m["role"] == "assistant" and m.get("content")][-3:]
+        return len(words.split()) > 4 and any(difflib.SequenceMatcher(None, words.lower(), old.lower(), autojunk=False).ratio() > 0.6 for old in said)
 
     def _say_checking(self) -> None:
         """So the user knows he is on it. The answer comes after it."""

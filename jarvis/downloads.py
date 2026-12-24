@@ -13,9 +13,11 @@ from .steam import _manifests, _values
 
 ASKED = re.compile(r"^(?:please |can you |could you )*(?:(?:tell|let|notify|warn|remind) me(?: know)?|say something|ping me) (?:when|if|once) (?:my |the |this |that |all )?(?:(?:steam|game|file) )?(?:downloads?|(?:it|this|that|the game) (?:is |s |has )?(?:done |finished )?download(?:s|ed|ing)?)(?: (?:is|are|s|has|have))?(?: (?:done|finished|finishes|finish|complete|completed|ready|over))?(?: downloading)?$")
 HOW_FAR = re.compile(r"^(?:how (?:far|long)(?: is| are| till| until)?|what(?: is| s|s) the progress (?:of|on)) (?:my |the )?(?:steam |game )?downloads?(?: (?:left|done|along))?$|^is (?:my |the )?(?:steam |game )?download (?:done|finished|ready)(?: yet)?$")
+MONITOR = re.compile(r"^(?:please |can you |could you )*(?:(?:watch|monitor|track|keep an eye on|check on) (?:my |the |this )?downloads?|(?:tell|let) me(?: know)? when (?:it|that) (?:is |s )?(?:done|finished)(?: downloading)?)$")
 PARTS = (".part", ".crdownload", ".partial", ".opdownload", ".download")
 EVERY = 5.0
 LONGEST = 12 * 3600
+PATIENCE = 600  # seconds he waits for one that hasn't started yet
 _watching = threading.Event()
 
 
@@ -57,6 +59,23 @@ def finished(before: dict[str, str], now: dict[str, str]) -> list[str]:
     return [name for key, name in before.items() if key not in now]
 
 
+def _watch_soon(tell: Callable[[str], None], every: float = 2.0) -> None:
+    """Wait for a download that is about to start."""
+
+    def loop() -> None:
+        try:
+            end = time.monotonic() + PATIENCE
+            while not _going() and time.monotonic() < end:
+                time.sleep(every)
+        finally:
+            _watching.clear()
+        if _going():
+            _watch(tell)
+
+    _watching.set()
+    threading.Thread(target=loop, daemon=True).start()
+
+
 def _watch(tell: Callable[[str], None], every: float = EVERY) -> None:
     def loop() -> None:
         try:
@@ -85,13 +104,17 @@ def handle(command: str, said: str) -> Reply | None:
         steam = [f"{name} is at {percent} percent" for name, percent in games().values()]
         browser = [f"{name} is still going" for name in files().values()]
         return Reply(f"{_and(steam + browser)}." if steam or browser else "I don't see a download going on.", chat=True)
-    if not ASKED.match(command):
+    # "Start a download, then tell me when it's done" is about one the user starts.
+    command = re.sub(r"^.*\bdownload\w*\b.*?\b(?:and|then|and then) (?:say )?(?=(?:tell|let|notify|warn|remind) me)", "", command)
+    if not ASKED.match(command) and not MONITOR.match(command):
         return None
     if tell is None:
         return Reply("I can only do that while I'm running, so ask me out loud.")
     going = _going()
     if not going:
-        return Reply("I don't see a download going on in your Downloads folder or in Steam.")
+        if not _watching.is_set():
+            _watch_soon(tell)
+        return Reply("I don't see a download yet. Start one in the next ten minutes, and I'll tell you when it's done.")
     if not _watching.is_set():
         _watch(tell)
     return Reply(f"OK, I'll tell you when {_and(list(going.values()))} {'is' if len(going) == 1 else 'are'} done.")

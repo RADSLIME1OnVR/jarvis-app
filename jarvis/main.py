@@ -19,10 +19,10 @@ from .discord import is_where_question, where
 from .documents import handle_documents
 from .games import watch
 from .gamefiles import handle_game_files, press
-from .hearing import names_here, repair
+from .hearing import FIXED, names_here, repair
 from .history import note, note_error, recent
 from .memory import Memory, handle_memory, is_memory_question
-from . import ask, briefing, captures, casual, chat, clipboard, clips, diagnostics, dictation, documents, downloads, endings, experimental, feed, focusing, followup, hands, library, party, plugins, routines, screen, screentime, sessions, sight, state, tasks, timers, workspaces
+from . import ask, briefing, captures, careful, casual, chat, clipboard, clips, clocks, diagnostics, dictation, documents, downloads, endings, experimental, feed, focusing, followup, hands, library, notes, party, plugins, routines, screen, screentime, sessions, sight, state, tasks, timers, workspaces
 from .pc import WINDOWS
 from .playlists import handle_playlists
 from .playtime import handle_playtime
@@ -383,7 +383,7 @@ def alone(mode: str, patience: float = 20) -> bool:
 
 
 def listen(recording: Path | None, mode_name: str = "") -> None:
-    from .listen import Ears, Microphone, Transcriber
+    from .listen import WAITS, Ears, Microphone, Transcriber
     from .voice import ASK, Speaker, list_voices, requested_voice
 
     if recording is None and not WINDOWS and not shutil.which("parec"):
@@ -430,6 +430,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         """Turn the animated screen on or off, as the settings and the mode say. Returns a problem, if there is one."""
         wanted = load_config().get("screen", {})
         ears.theme = screen.theme_on(wanted)
+        ears.waits = WAITS["patient"] if careful.is_on() else WAITS.get(load_config().get("voice", {}).get("wait"), WAITS["normal"])
         ears.name_last = load_config().get("voice", {}).get("name_last") is not False
         if wanted.get("animated") is True and (current.talkative or wanted.get("animated_in_games") is True):
             return panel.start(str(wanted.get("place", "bottom")), screen.theme_in(wanted))
@@ -602,6 +603,17 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
             focusing.hold_notifications()
         atexit.register(lambda: captures.stop() if captures.recording_here else None)
 
+    def just_a_word(text: str, ago: float) -> str:
+        """What counts without his name: "stop" for a stopwatch or an alarm."""
+        command = normalize(text)
+        if timers.bell.ringing() and clocks.BARE_STOP.match(command):
+            timers.bell.stop()
+            return ""
+        return clocks.just_stop(text, ago) or careful.just_no(text)
+
+    ears.unnamed = just_a_word
+    ears.expects_word = lambda: clocks.running() or timers.bell.ringing() or careful.may_correct()
+
     def simple(text: str) -> bool:
         """Whether this is one of the commands with their own words."""
         command = strip_wake_word(text)
@@ -615,15 +627,49 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         apps, aliases = installed(), load_aliases()
         command = strip_wake_word(text)
         return bool(
-            casual.plain(text, apps, aliases) != text or casual.is_about(command) or timers.is_about(command) or routines.find_routine(text) or routines.is_making(text) or control(command, apps, aliases) or split_steps(text) or simple(text) or clipboard.is_about(command) or documents.is_about(command)
+            experimental.is_about(command) or casual.plain(text, apps, aliases) != text or casual.is_about(command) or timers.is_about(command) or routines.find_routine(text) or routines.is_making(text) or control(command, apps, aliases) or split_steps(text) or simple(text) or clipboard.is_about(command) or documents.is_about(command)
             or play_request(command, apps, aliases) or search_request(command) or OPEN.search(command) or HELLO.match(command)
         )  # fmt: skip
+
+    def hear_again(text: str) -> str:
+        """The text with learned corrections, and in the sick voice mode maybe what a second try made of it."""
+        text = careful.fix(text)
+        if careful.is_on() and WAKE.match(text) and not makes_sense(text) and not notes.is_waiting():
+            other = careful.fix(ears.as_jarvis(transcriber.again()))
+            if WAKE.match(other) and makes_sense(other):
+                return other
+        return text
+
+    def did_you_mean(text: str, no_app: bool = False) -> Reply | None:
+        """A question back: about an app with almost this name, or in the sick voice mode about a command that is almost the same."""
+        if not WAKE.match(text) or notes.is_waiting() or party.is_on():
+            return None
+        guess = careful.guess(text, (lambda text: False) if no_app else makes_sense, [a.name for a in installed()] if no_app else [])
+        if not guess:
+            return None
+        wrong = strip_wake_word(text)
+
+        def do() -> Reply:
+            careful.learn(wrong, guess)
+            return do_step(f"Jarvis, {guess}")
+
+        return ask.first(f"Did you mean: {guess}?", do, "OK. Say it once more, please.", 20)
+
+    def answer(text: str, typed: bool) -> Reply:
+        if not typed and (question := did_you_mean(text)):
+            return question
+        reply = respond(text, brain, current.searches_open_browser)
+        if typed or not reply.text.startswith("I couldn't find an app called"):
+            return reply
+        return did_you_mean(text, no_app=True) or reply
 
     def is_done(text: str) -> bool:
         apps, aliases = installed(), load_aliases()
         if routines.is_making(text):
             return False
         if routines.find_routine(text):
+            return True
+        if normalize(strip_wake_word(text)) in FIXED:
             return True
         steps = split_steps(text)
         if control(strip_wake_word(text), apps, aliases):
@@ -671,7 +717,14 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
             # What was said while he typed is kept, because the user just goes on talking.
             ears.keep_listening, ears.patience = dictation.is_on(), dictation.QUIET if dictation.is_on() else 0.0
             continue
-        text = text if typed else repair(text, makes_sense)
+        if not typed:
+            text = hear_again(text)
+            if (fixed := careful.correction(text, makes_sense)) and not party.is_on():
+                if notes.is_about(normalize(fixed[1])):  # the wrong one is in there already
+                    notes.handle("delete my last note", "")
+                text = f"Jarvis, {fixed[0]}"
+            text = repair(text, makes_sense)
+            careful.heard(text)
         said = as_called(text, ears.called)
         print(f"Heard: {said}", flush=True)
         refresh()
@@ -763,7 +816,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
                 speak(farewell, True)
                 speak.wait()
             return
-        transcriber.expect(names_here(installed()))  # a new app or playlist
+        transcriber.expect([*names_here(installed()), *careful.words()])  # a new app or playlist
         started = time.monotonic()
         early: list[str] = []  # what he said while the brain was still writing
 
@@ -782,7 +835,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
                 reply = do_all(routine[1])
             else:
                 with busy:
-                    reply = respond(text, brain, current.searches_open_browser)
+                    reply = answer(text, typed)
         except Exception as error:  # one command that goes wrong mustn't stop Jarvis
             note_error(f"doing {text!r}", error)
             reply = Reply("Something went wrong with that. To see what, run jarvis history.")
@@ -809,12 +862,13 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
                 speak(f"{reply.text} {ending}".strip(), reply.important)
         if not reply.aloud and not begun:
             blip_if_quiet(f"{reply.text} {ending}".strip())
+        transcriber.expect_answer(ask.is_waiting())
         ears.asked = reply.text.rstrip().endswith("?")
         ears.keep_listening = reply.chat and current.conversation and settings.get("conversation") is not False
         if dictation.is_on():
             ears.keep_listening, ears.patience = True, dictation.QUIET
         if typed:
-            ears.asked = ears.keep_listening = False
+            ears.asked, ears.keep_listening = False, dictation.is_on()
             continue
         if microphone:
             microphone.forget()

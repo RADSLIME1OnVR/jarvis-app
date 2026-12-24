@@ -24,7 +24,7 @@ def handle(command: str, said: str) -> Reply | None:
     if not START.match(command):
         return None
     _last = time.monotonic()
-    return Reply("Go ahead, I'll type what you say. Say stop when you're done.", chat=True)
+    return Reply("Go ahead.", chat=True)
 
 
 def hear(text: str) -> Reply:

@@ -22,7 +22,7 @@ def say(text):
 def test_dictation(monkeypatch):
     typed = []
     monkeypatch.setattr(dictation, "type_text", lambda text, enter: typed.append((text, enter)))
-    assert "Say stop" in say("Jarvis, start dictation") and dictation.is_on()
+    assert say("Jarvis, start dictation") == "Go ahead." and dictation.is_on()
     for heard in ("Hello everyone.", "Open Discord is what I said.", "Press enter."):
         dictation.hear(heard)
     assert typed == [("Hello everyone. ", False), ("Open Discord is what I said. ", False), ("", True)]

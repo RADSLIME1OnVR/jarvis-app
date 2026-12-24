@@ -22,9 +22,11 @@ SAFE = set(" ".join(KINDS.values()).split())
 _KIND = "|".join(KINDS)
 _IN = r"(?: (?:in|on|from) (?:the |my )?(?P<where>[a-z0-9 ]+?)(?: folder)?)?"
 FIND = [
-    re.compile(rf"^(?:please |can you |could you |help me )*(?:find|locate|look for|search for|where is|where s|wheres) (?:the |my |a )?(?P<kind>{_KIND})s? (?:called |named |with the name )(?P<name>.+?){_IN}$"),
+    re.compile(rf"^(?:please |can you |could you |help me )*(?:find|locate|look for|search for|where is|where s|wheres) (?:the |my |a )?(?P<kind>{_KIND})s? (?:called |named |with the name |titled |that is called |that s called |i called |of (?:the |my |a )?)(?P<name>.+?){_IN}$"),
     re.compile(rf"^(?:please |can you |could you |help me )*(?:find|locate|where is|where s|wheres) (?:the |my |a )(?P<name>.+?) (?P<kind>{_KIND}){_IN}$"),
 ]
+ANY = re.compile(r"^(?:please |can you |could you |help me )*(?:find|locate|where is|where s|wheres|where did i (?:put|save)) (?:my |the file |a file |file )(?P<name>[a-z0-9 ]+?)(?: file)?$")
+NAMELESS = re.compile(r"^(?:please |can you |could you |help me )*(?:find|locate|look for|search for) (?:a|my|the|some) files?$")
 SECONDS = 4.0
 DEEPEST = 8
 SKIP = {"node_modules", "__pycache__", "venv", "site-packages", "steamapps", "AppData"}
@@ -33,7 +35,7 @@ SKIP = {"node_modules", "__pycache__", "venv", "site-packages", "steamapps", "Ap
 def search(name: str, kind: str = "file", top: Path | None = None) -> list[Path]:
     """The files that fit best, the newest first."""
     endings = set(KINDS[kind].split())
-    wanted, end = normalize(name).split(), time.monotonic() + SECONDS
+    wanted, end = re.sub(r"\b(?:dot|point) (?=\w+$)", "", normalize(name)).split(), time.monotonic() + SECONDS
     exact, holding, close = [], [], []
     level = [top or Path.home()]
     for _ in range(DEEPEST):
@@ -73,9 +75,13 @@ def search(name: str, kind: str = "file", top: Path | None = None) -> list[Path]
 
 
 def handle(command: str, said: str) -> Reply | None:
-    found = next((m for p in FIND if (m := p.match(command))), None)
-    if not found:
-        return None
+    if NAMELESS.match(command):
+        return Reply("What's it called? Say: find my file called, and the name.", chat=True)
+    if not (found := next((m for p in FIND if (m := p.match(command))), None)):
+        # "Find my homework" can mean a file. If there is none, somebody else answers.
+        if not (loose := ANY.match(command)) or loose["name"] in ("phone", "keys", "location") or not search(loose["name"]):
+            return None
+        found = {"kind": "file", "name": loose["name"], "where": None}
     top = None
     if found["where"] and not (top := find_folder(found["where"])):
         return Reply(f"I couldn't find a folder called {found['where']}.")

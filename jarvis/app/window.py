@@ -230,7 +230,8 @@ class Bridge(QObject):
         try:
             return settings.pages()
         except RuntimeError as error:
-            QTimer.singleShot(0, lambda: self.said.emit(str(error)))
+            problem = str(error)
+            QTimer.singleShot(0, lambda: self.said.emit(problem))
             return []
 
     @Property(str, notify=changed)
