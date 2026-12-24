@@ -21,6 +21,8 @@ DEFAULT_ALIASES = {
     "discord": ["vesktop", "discord"],
     "vesktop": ["vesktop", "discord"],
     "minecraft": ["lunar client", "prism launcher", "minecraft launcher"],
+    "epic": ["epic games launcher", "heroic games launcher", "heroic"],
+    "epic games": ["epic games launcher", "heroic games launcher", "heroic"],
     "cs2": ["counter strike 2"],
     "tf2": ["team fortress 2"],
     "gta": ["grand theft auto v"],
@@ -193,7 +195,7 @@ STARTER_CONFIG = GUIDE + """
 # screen_time = true       # count how long you use each app, for "what's my screen time today?"
 
 [extras]
-# focus_closes = ["discord", "steam"]   # what "Jarvis, focus for 30 minutes" closes
+# focus_closes = ["discord", "steam", "epic games"]   # what "Jarvis, focus for 30 minutes" closes; [] for nothing
 # library = ["~/Documents/Notes"]   # folders he may search when you ask what your notes say
 # plugins = true           # use the Python files in the plugins folder next to this file; they can do anything you can
 

@@ -111,7 +111,7 @@ Your day:
 
 Focus mode:
 
-- "Jarvis, focus for 30 minutes" (25 if you don't say how long). He closes the apps you picked on the Routines page, asks KDE Plasma to hold back notifications, and tells you when the time is up. Until then he doesn't open those apps by voice.
+- "Jarvis, focus for 30 minutes" (25 if you don't say how long). He closes Discord, Steam and Epic (or Heroic) if they are open. Pick other apps on the Routines page, or empty the box to close nothing. He asks KDE Plasma to hold back notifications, and tells you when the time is up. Until then he doesn't open those apps by voice.
 - "How long left in focus mode?" and "stop focusing"
 
 Games to play with him:

@@ -14,6 +14,7 @@ from .history import note_error
 from .pc import WINDOWS
 
 NAME = "focus"
+CLOSES = ("discord", "steam", "epic games")  # unless the user picks others
 USUAL = 25 * 60
 START = re.compile(
     r"^(?:(?:start|begin|turn on|enable|activate) )?(?:a |the |my )?(?:focus(?: (?:mode|time|session|timer))?|pomodoro|(?:i need to|i want to|i have to|let me|help me|let s|lets) (?:focus|concentrate|lock in)|lock in|do not disturb|don t disturb me)"
@@ -34,7 +35,7 @@ def is_on() -> bool:
 
 
 def distracting() -> list[str]:
-    found = load_config().get("extras", {}).get("focus_closes", [])
+    found = load_config().get("extras", {}).get("focus_closes", CLOSES)
     return [str(n) for n in ([found] if isinstance(found, str) else found)]
 
 
@@ -68,7 +69,7 @@ def hold_notifications(going=is_on, every: float = 3.0) -> None:
 
 
 def handle_focus(text: str, apps: list, aliases: dict[str, list[str]], close) -> Reply | None:
-    """close(name) closes the windows of an app."""
+    """close(name) closes an app's window and tells whether there was one."""
     command = normalize(strip_wake_word(text) or text)
     if STOP.match(command):
         if not is_on():
@@ -90,11 +91,10 @@ def handle_focus(text: str, apps: list, aliases: dict[str, list[str]], close) ->
             timers._save([t for t in timers.load() if t["name"] != NAME])
         timers._add("timer", time.time() + seconds, NAME, seconds)
         hold_notifications()
-        names = distracting()
-        for name in names:
-            close(name)
+        # Only what is really installed, so that nothing with a similar name gets closed.
+        names = [n for n in distracting() if find_named(normalize(n), apps, aliases, exact=True)[0] and close(n)]
         about = f" on {found['on']}" if found["on"] else ""
-        closed = f" I closed {timers._and([n[:1].upper() + n[1:] for n in names])}." if names else " To have me close apps too, pick them on the Routines page of my app."
+        closed = f" I closed {timers._and([n.title() if n.islower() else n for n in names])}." if names else ""
         return Reply(f"Focus{about} for {timers.spoken(seconds)}.{closed} I'll tell you when the time is up.", important=True)
     if OPENS.match(command) and (names := distracting()) and is_on():
         wanted = OPENS.sub("", command).strip()

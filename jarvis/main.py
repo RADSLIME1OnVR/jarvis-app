@@ -149,9 +149,9 @@ def _respond(text: str, brain, searcher: Callable[..., str | None]) -> Reply:
         return Reply(check_up(brain), chat=True)
     apps, aliases = installed(), load_aliases()
 
-    def close(name: str) -> None:
-        if action := control(f"close {name}", apps, aliases):
-            action()
+    def close(name: str) -> bool:
+        action = control(f"close {name}", apps, aliases)
+        return bool(action and action().text.startswith("Closed"))
 
     if reply := focusing.handle_focus(text, apps, aliases, close):
         return reply

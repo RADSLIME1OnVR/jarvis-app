@@ -16,7 +16,7 @@ def quiet(monkeypatch, tmp_path):
 
 
 def say(text, closed=None):
-    reply = focusing.handle_focus(text, APPS, DEFAULT_ALIASES, (closed if closed is not None else []).append)
+    reply = focusing.handle_focus(text, APPS, DEFAULT_ALIASES, lambda name: not (closed if closed is not None else []).append(name))
     return reply and reply.text
 
 
@@ -46,3 +46,25 @@ def test_starting_again_replaces_the_first():
     say("focus for 30 minutes")
     say("focus for 10 minutes")
     assert [t["seconds"] for t in timers.load()] == [600]
+
+
+def test_the_usual_apps_when_none_are_picked(monkeypatch):
+    monkeypatch.setattr(focusing, "load_config", dict)
+    apps = [*APPS, App("Heroic Games Launcher", Path("heroic"))]
+    was_open = {"discord", "epic games"}
+    said = focusing.handle_focus("focus for 30 minutes", apps, DEFAULT_ALIASES, was_open.__contains__).text
+    assert "I closed Discord and Epic Games." in said
+    assert "stop focusing" in focusing.handle_focus("open Epic", apps, DEFAULT_ALIASES, bool).text
+
+
+def test_leaves_similar_names_alone(monkeypatch):
+    monkeypatch.setattr(focusing, "load_config", dict)
+    closed = []
+    focusing.handle_focus("focus for 30 minutes", [App("Epic Battle", Path("battle")), App("Steam", Path("steam"))], DEFAULT_ALIASES, closed.append)
+    assert closed == ["steam"]
+
+
+def test_an_empty_list_closes_nothing(monkeypatch):
+    monkeypatch.setattr(focusing, "load_config", lambda: {"extras": {"focus_closes": []}})
+    closed = []
+    assert "closed" not in say("focus for 30 minutes", closed) and not closed
