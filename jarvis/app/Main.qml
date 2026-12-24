@@ -85,7 +85,7 @@ ApplicationWindow {
             }
             Text {
                 anchors { left: lamp.right; leftMargin: 9; right: turn.left; verticalCenter: lamp.verticalCenter }
-                text: doing.starting ? "Waking up" : !doing.running ? "Off" : doing.muted ? "Muted" : doing.gaming ? "Gaming mode" : "Listening"
+                text: doing.starting ? "Waking up" : !doing.running ? "Off" : doing.muted ? "Muted" : doing.watching ? "Watching your screen" : doing.gaming ? "Gaming mode" : "Listening"
                 color: look.text; font.pixelSize: 14; elide: Text.ElideRight
             }
             Toggle {
@@ -386,7 +386,7 @@ ApplicationWindow {
                 }
                 Column {
                     x: 24; y: 46; width: parent.width - 48; spacing: 4
-                    Text { text: doing.starting ? "Waking up..." : !doing.running ? window.he + " is off" : doing.muted ? "The microphone is off" : doing.gaming ? "Listening, in gaming mode" : "Listening"; color: look.accent; font { family: look.title; pixelSize: look.big } }
+                    Text { text: doing.starting ? "Waking up..." : !doing.running ? window.he + " is off" : doing.muted ? "The microphone is off" : doing.watching ? "Listening, and watching your screen" : doing.gaming ? "Listening, in gaming mode" : "Listening"; color: look.accent; font { family: look.title; pixelSize: look.big } }
                     Text {
                         width: parent.width; wrapMode: Text.Wrap; color: look.text; opacity: 0.85; font.pixelSize: 14
                         text: doing.starting ? "The first time, he downloads his speech models, so it can take a few minutes."

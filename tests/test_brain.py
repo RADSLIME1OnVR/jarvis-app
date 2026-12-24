@@ -128,9 +128,9 @@ def test_big_pictures_get_smaller(tmp_path):
 
     file = tmp_path / "screen.png"
     QImage(2560, 1440, QImage.Format.Format_RGB32).save(str(file))
-    sight.shrink(file, 1280)
+    sight.shrink((file, 1280))
     assert (QImage(str(file)).width(), QImage(str(file)).height()) == (1280, 720)
-    sight.shrink(file, 1920)
+    sight.shrink((file, 1920))
     assert QImage(str(file)).width() == 1280
 
 

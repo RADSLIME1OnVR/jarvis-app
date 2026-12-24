@@ -15,7 +15,7 @@ OPENINGS = (
     "deafen me on Discord", "undeafen me", "mute me", "unmute me", "set the volume to", "minimize", "maximize", "take a screenshot", "type", "search", "search for",
     "analyze this", "turn on your screen", "turn off your screen", "remember that", "go to", "what", "how", "when I say", "save this playlist as", "switch to", "switch to my headset",
     "switch to my speakers", "lock the PC", "shut down the PC", "turn the brightness", "turn on Bluetooth", "open the first result", "open the second result", "open the third result", "put it in full screen", "summarize this", "summarize the document", "run diagnostics", "set a timer for", "set an alarm for", "remind me to", "cancel the timer", "organize my desktop", "organize my downloads", "put the files back", "what do my notes say about", "show my last clip", "how was my last session", "open the game folder", "save my workspace as", "restore my workspace", "what's on my clipboard", "paste that", "copy that",
-    "start dictation", "stop dictation", "start a stopwatch", "stop the stopwatch", "take a note", "take a note that", "what did I write down", "find my file called", "find the video called", "tell me when my download is done",
+    "start dictation", "stop dictation", "start a stopwatch", "stop the stopwatch", "watch my screen", "stop watching", "comment on my game", "what just happened", "take a note", "take a note that", "what did I write down", "find my file called", "find the video called", "tell me when my download is done",
     "quiz me on my", "test me on my", "what time is it in", "how many days until", "remind me", "add milk to my shopping list", "what's on my shopping list", "flip a coin", "roll a dice", "roll two dice", "pick a number", "what should I play",
     "learn what I like from my YouTube", "read this to me", "what's new in", "who just messaged me", "read my messages", "read my last message", "what did I miss", "start recording", "stop recording", "mark that", "that was funny", "give me title ideas for",
     "I'm stuck", "I need a hint", "give me a hint", "another hint", "I give up", "tell me a joke", "search for the best", "how do I beat", "lock the computer", "close everything", "turn the volume up", "turn the volume down", "make a backup",
@@ -26,6 +26,7 @@ FIXED = (
     "clip that", "gaming mode", "normal mode", "change into tenna", "change into jarvis", "change into ultron", "deafen me", "undeafen me", "deafen me on discord", "undeafen me on discord",
     "mute me", "unmute me", "mute me on discord", "unmute me on discord", "pause the music", "skip this song", "next song", "take a screenshot", "turn on your screen",
     "turn off your screen", "what channel am i in",
+    "watch my screen", "stop watching", "comment on my game", "just watch", "recap",
     "start dictation", "stop dictation", "start a stopwatch", "start the stopwatch", "stop the stopwatch", "who just messaged me", "read my last message", "what did i miss", "flip a coin", "read this to me", "tell me when my download is done",
     "learn what i like from my youtube", "start recording", "stop recording", "what should i play", "what should i watch", "tell me a joke", "open discord and mute me",
 )  # fmt: skip

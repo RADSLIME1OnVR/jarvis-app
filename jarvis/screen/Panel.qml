@@ -9,6 +9,7 @@ Item {
     property string reply: ""
     property int number: -1
     readonly property bool shown: mode !== "off"
+    property bool watching: false   // he follows what is on the user's screen
     property bool still: false      // decorations that don't move
     property bool stays: false      // in the app's window, where it never goes away
     property string theme: "tenna"
@@ -20,6 +21,7 @@ Item {
     function show(news) {
         if (news.number === number) return
         if (news.season !== undefined) { season = news.season; sign = news.sign }     // the app sets these itself
+        watching = news.watching === true
         heard = news.heard
         reply = news.reply
         mode = news.mode
@@ -45,12 +47,23 @@ Item {
 
     Loader {
         id: drawing
+        opacity: panel.shown || panel.stays ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: 220 } }
         // Set before it is made, so its first picture is already right.
         function draw() { setSource(({ jarvis: "IronMan.qml", ultron: "Ultron.qml" })[panel.theme] || "Tenna.qml", { panel: panel }) }
         Component.onCompleted: draw()
         Connections { target: panel; function onThemeChanged() { drawing.draw() } }
     }
+    Rectangle {
+        visible: panel.watching
+        anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: panel.shown ? -34 : 0 }
+        width: eye.width + 34; height: 26; radius: 13
+        color: "#cc101418"; border { color: "#ff5a5a"; width: 1 }
+        Rectangle { x: 11; anchors.verticalCenter: parent.verticalCenter; width: 8; height: 8; radius: 4; color: "#ff5a5a" }
+        Text { id: eye; x: 25; anchors.verticalCenter: parent.verticalCenter; text: "Watching"; color: "white"; font.pixelSize: 13 }
+    }
     Season {
+        visible: panel.shown || panel.stays
         readonly property var spot: drawing.item ? drawing.item.deco : null
         anchors.fill: parent
         season: spot ? panel.season : ""

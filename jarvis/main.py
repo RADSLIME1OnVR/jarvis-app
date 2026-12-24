@@ -22,7 +22,7 @@ from .gamefiles import handle_game_files, press
 from .hearing import FIXED, names_here, repair
 from .history import note, note_error, recent
 from .memory import Memory, handle_memory, is_memory_question
-from . import ask, briefing, captures, careful, casual, chat, clipboard, clips, clocks, diagnostics, dictation, documents, downloads, endings, experimental, feed, filming, focusing, followup, hands, library, notes, notices, party, plugins, routines, screen, screentime, seasons, sessions, sight, state, tasks, timers, workspaces
+from . import ask, briefing, captures, careful, casual, chat, clipboard, clips, clocks, diagnostics, dictation, documents, downloads, endings, experimental, feed, filming, focusing, followup, hands, library, live, notes, notices, party, plugins, routines, screen, screentime, seasons, sessions, sight, state, tasks, timers, workspaces
 from .pc import WINDOWS
 from .playlists import handle_playlists
 from .playtime import handle_playtime
@@ -435,9 +435,15 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         ears.waits = WAITS["patient"] if careful.is_on() else WAITS.get(load_config().get("voice", {}).get("wait"), WAITS["normal"])
         ears.name_last = load_config().get("voice", {}).get("name_last") is not False
         if wanted.get("animated") is True and (current.talkative or wanted.get("animated_in_games") is True):
-            return panel.start(str(wanted.get("place", "bottom")), screen.theme_in(wanted))
+            problem = panel.start(str(wanted.get("place", "bottom")), screen.theme_in(wanted))
+            show_eye()
+            return problem
         panel.stop()
         return ""
+
+    def show_eye() -> None:
+        """The sign that he is watching. Not over a game, where a window on top costs speed."""
+        panel.watching(live.on() and current is not GAMING)
 
     def change_voice() -> None:
         nonlocal settings, sound, speak
@@ -482,6 +488,8 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
             brain.personality = personality
             if old_brain and old_brain.personality.who != personality.who:
                 brain.history.clear()  # the theme changed, and he would copy how the other one talked
+            live.brain = brain
+            brain.watching = live.on()
             brain.follow(current)
         show_panel()
         if microphone:
@@ -544,6 +552,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
 
     global step_by_step
     step_by_step = do_step
+    attention = 0.0  # when the user last talked to him, so he doesn't talk in between by himself
     busy = threading.Lock()  # a game can start while the user is asking for something
     playing = ""
 
@@ -576,7 +585,10 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         say(words)
         speak(words, True)
 
-    downloads.tell = feed.tell = notices.tell = speak_up
+    downloads.tell = feed.tell = notices.tell = live.tell = speak_up
+    live.quiet = lambda: not speak.talking() and not busy.locked() and time.monotonic() - attention > 10
+    live.sign = show_eye
+    live.running = True
 
     def _switch_for_game(game: str | None) -> None:
         nonlocal automatic
@@ -699,6 +711,8 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
             speak.blip(words)
 
     def on_wake() -> None:
+        nonlocal attention
+        attention = time.monotonic()
         speak.hush()  # saying his name interrupts him
         timers.bell.stop()
         print("Listening...", flush=True)
@@ -867,6 +881,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
                 speak(f"{reply.text} {ending}".strip(), reply.important)
         if not reply.aloud and not begun:
             blip_if_quiet(f"{reply.text} {ending}".strip())
+        attention = time.monotonic()
         transcriber.expect_answer(ask.is_waiting())
         ears.asked = reply.text.rstrip().endswith("?")
         ears.keep_listening = reply.chat and current.conversation and settings.get("conversation") is not False

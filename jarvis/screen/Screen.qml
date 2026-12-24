@@ -25,7 +25,7 @@ Window {
         file: window.given[window.given.length - 4]
         theme: window.given[window.given.length - 2]
         poses: JSON.parse(window.given[window.given.length - 1])
-        opacity: shown ? 1 : 0
+        opacity: shown || watching ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 220 } }
     }
 }

@@ -13,7 +13,7 @@ _now: dict | None = None  # stays None in every program but the one that listens
 
 def begin() -> None:
     global _now
-    _now = {"pid": os.getpid(), "number": 0, "mode": "off", "heard": "", "reply": "", "muted": False, "gaming": False, "ready": False}
+    _now = {"pid": os.getpid(), "number": 0, "mode": "off", "heard": "", "reply": "", "muted": False, "gaming": False, "watching": False, "ready": False}
     tell()
 
 

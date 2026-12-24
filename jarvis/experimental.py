@@ -2,7 +2,7 @@
 
 import re
 
-from . import aloud, backup, careful, clocks, coach, countdown, dictation, downloads, feed, filming, finder, gamenews, games, lists, maths, notes, notices, odd, picks, quiz, screentime
+from . import aloud, backup, careful, clocks, coach, countdown, dictation, downloads, feed, filming, finder, gamenews, games, lists, live, maths, notes, notices, odd, picks, quiz, screentime
 from .apps import load_config, normalize
 from .commands import WAKE, Reply, strip_wake_word
 from .memory import Memory
@@ -42,6 +42,8 @@ def handle_experimental(text: str, brain=None) -> Reply | None:
     if gamenews.ASKED.match(command) and is_on("game_news") and load_config().get("brain", {}).get("internet") is not False:
         if reply := gamenews.handle(command, said, brain):
             return reply
+    if live.is_about(command) and is_on("live_vision"):
+        return _with_brain(live.handle, command, said, brain)
     if coach.is_about(command) and is_on("game_coach"):
         return _with_brain(coach.handle, command, said, brain)
     if filming.TITLES.match(command) and is_on("filming"):
@@ -61,7 +63,7 @@ VAGUE = {"ANY", "BARE_STOP", "STOP", "NAME", "LINE", "LIKED", "NOT_A_VIDEO", "CO
 def is_about(text: str) -> bool:
     """Whether one of these features knows this command. Nothing is done yet."""
     command = normalize(strip_wake_word(text) or text)
-    if coach.is_about(command) or careful.SICK.match(command) or careful.WELL.match(command) or odd.ODD.match(command):
+    if live.is_about(command) or coach.is_about(command) or careful.SICK.match(command) or careful.WELL.match(command) or odd.ODD.match(command):
         return True
     for module in (aloud, backup, clocks, countdown, dictation, downloads, feed, filming, finder, gamenews, lists, notes, notices, picks, quiz, screentime):
         for name, value in vars(module).items():

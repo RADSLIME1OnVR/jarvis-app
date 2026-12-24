@@ -94,6 +94,8 @@ PAGES: dict[str, list[Setting]] = {
         Setting("downloads", "Watch my downloads", "\"Tell me when my download is done\", for your Downloads folder and Steam."),
         Setting("find_files", "Find files", "\"Find my file called castle\", \"find the video named boss fight\"."),
         Setting("game_coach", "Game coach", "\"I'm stuck\". He looks at your screen, looks the spot up and gives a small hint without spoilers. Say \"another hint\" for more, or \"I give up\". Needs the brain."),
+        Setting("live_vision", "Watch my screen", "\"Watch my screen\", then ask \"what just happened?\" or \"what should I do?\" He keeps the last few minutes in memory only, until \"stop watching\". \"Comment on my game\" makes him talk by himself. Needs the brain."),
+        Setting("comments", "How often he comments on your game", "Only after \"comment on my game\".", "choice", "normal", (("calm", "Now and then"), ("normal", "About once a minute"), ("chatty", "All the time"))),
         Setting("filming", "Recording helper", "\"Start recording\" uses OBS if you have it. Say \"that was funny\" while recording, and he writes down the time. \"Title ideas for my video\" needs the brain."),
         Setting("notifications", "Remember notifications", "\"Who just messaged me?\", \"what did I miss?\" He keeps them in memory only, until he closes. Linux only."),
         Setting("announce_messages", "Read new messages out loud", "Everybody in the room hears them, and your call may too. Linux only.", usual=False),

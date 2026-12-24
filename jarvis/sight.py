@@ -12,6 +12,7 @@ from .captures import picture
 from .process import QUIET
 
 
+JPEG = b"\xff\xd8"
 # Hides his own panel for a moment, so he doesn't look at himself.
 out_of_the_way: Callable[[], AbstractContextManager] = nullcontext
 
@@ -25,18 +26,31 @@ SHRINK = """
 import sys
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QImage
-image = QImage(sys.argv[1])
-if image.width() > int(sys.argv[2]):
-    image.scaledToWidth(int(sys.argv[2]), Qt.TransformationMode.SmoothTransformation).save(sys.argv[1])
+for file, widest in zip(sys.argv[1::2], sys.argv[2::2]):
+    image = QImage(file)
+    if image.width() > int(widest):
+        image.scaledToWidth(int(widest), Qt.TransformationMode.SmoothTransformation).save(file)
 """
 
 
-def shrink(file: Path, widest: int) -> None:
-    """Make the picture smaller if it is wider than this. If that doesn't work, it stays as it is."""
+def shrink(*files: tuple[Path, int]) -> None:
+    """Make pictures smaller if they are wider than this. If that doesn't work, they stay as they are."""
     try:
-        subprocess.run([sys.executable, "-c", SHRINK, str(file), str(widest)], capture_output=True, timeout=20, check=True, **QUIET)
+        subprocess.run([sys.executable, "-c", SHRINK, *(str(word) for pair in files for word in pair)], capture_output=True, timeout=20, check=True, **QUIET)
     except (OSError, subprocess.SubprocessError) as error:
         print(f"I couldn't make the picture smaller: {error}", flush=True)
+
+
+def smaller(pictures: list[tuple[bytes, int]]) -> list[str]:
+    """Pictures from memory as base64 text, each at most this wide."""
+    with tempfile.TemporaryDirectory(prefix="jarvis-") as folder:
+        files = []
+        for i, (data, widest) in enumerate(pictures):
+            file = Path(folder) / f"{i}.{'jpg' if data.startswith(JPEG) else 'png'}"
+            file.write_bytes(data)
+            files.append((file, widest))
+        shrink(*files)
+        return [base64.b64encode(file.read_bytes()).decode() for file, _ in files]
 
 
 def screenshot(widest: int = 1920) -> str:
@@ -46,7 +60,7 @@ def screenshot(widest: int = 1920) -> str:
         try:
             with out_of_the_way():
                 picture(file)
-            shrink(file, widest)
+            shrink((file, widest))
             return base64.b64encode(file.read_bytes()).decode()
         except FileNotFoundError as error:
             raise CannotSee("I need the Spectacle screenshot app to see your screen.") from error

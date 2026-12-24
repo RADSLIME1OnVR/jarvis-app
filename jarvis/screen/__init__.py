@@ -164,6 +164,11 @@ class Screen:
             new.write_text(json.dumps(self.news))
             replace(new, NEWS)
 
+    def watching(self, wanted: bool) -> None:
+        """Show the sign that he is watching the user's screen, also while he says nothing."""
+        if self.on() and self.news.get("watching", False) != wanted:
+            self._write(watching=wanted)
+
     def listening(self) -> None:
         if self.place and not self.on() and self.restarts < 3 and (qml := _qml()):  # KDE restarted, for example
             self.restarts += 1

@@ -48,6 +48,18 @@ def card() -> float:
         return 0
 
 
+def free_memory() -> int:
+    """How many megabytes of the NVIDIA card's memory are free, or 0 if nobody can tell."""
+    try:
+        answer = subprocess.run(
+            ["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
+            capture_output=True, text=True, check=True, timeout=5, **QUIET,
+        ).stdout.split()  # fmt: skip
+        return max(int(n) for n in answer)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return 0
+
+
 def now() -> Load:
     try:
         first, busy, second = card(), processor(), 0.0
