@@ -98,7 +98,8 @@ def test_sick_and_better(fresh):
 
 
 def test_did_you_mean(fresh):
-    assert careful.guess("Jarvis, stark the tation", KNOWN) == ""  # only with a sick voice
+    assert careful.guess("Jarvis, stark the tation", KNOWN) == "start dictation"  # it asks, and never just does it
+    assert careful.guess("Jarvis, tell me a story", KNOWN) == careful.guess("Jarvis, I like this song", KNOWN) == careful.guess("Jarvis, what did I do", KNOWN) == ""
     assert careful.guess("Jarvis, open steep", KNOWN, ["Steam", "Discord"]) == "open Steam" and careful.guess("Jarvis, open the garden", KNOWN, ["Steam", "Discord"]) == ""
     fresh["sick_voice"] = True
     assert careful.guess("Jarvis, stark the tation", KNOWN) == "start dictation" and careful.guess("Jarvis, start dictation", KNOWN) == ""

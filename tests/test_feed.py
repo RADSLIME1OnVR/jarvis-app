@@ -60,7 +60,7 @@ def test_other_commands(text):
 def test_remembers_only_after_a_yes(brain, page):
     said = experimental.handle_experimental("Jarvis, learn what I like from my YouTube", brain).text
     assert "Terraria building videos and Bendy lore theories" in said and not brain.memory.all()
-    assert page.opened == [feed.PAGES[""]]
+    assert page.opened == [feed.PAGES["history"]]
     ask.answer("no")()
     assert not brain.memory.all()
     experimental.handle_experimental("Jarvis, learn what I like from my YouTube", brain)

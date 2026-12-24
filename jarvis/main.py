@@ -19,7 +19,7 @@ from .discord import is_where_question, where
 from .documents import handle_documents
 from .games import watch
 from .gamefiles import handle_game_files, press
-from .hearing import FIXED, names_here, repair
+from .hearing import FIXED, names_here, repair, without_fillers
 from .history import note, note_error, recent
 from .memory import Memory, handle_memory, is_memory_question
 from . import ask, briefing, captures, careful, casual, chat, clipboard, clips, clocks, diagnostics, dictation, documents, downloads, endings, experimental, feed, filming, focusing, followup, hands, library, live, notes, notices, party, plugins, routines, screen, screentime, seasons, sessions, sight, state, tasks, timers, workspaces
@@ -101,6 +101,7 @@ def respond(text: str, brain, browser: bool = True) -> Reply:
 
 step_by_step: Callable[[str], Reply] | None = None  # how a running Jarvis does one step of a plan, modes included
 
+SCRAP = re.compile(r"^\W*(?:it|it's|its|the|and|so|but|a|an|i|i'm|um+|uh+|er+m*|hm+|that|that's|this|he|she|they|we|you|to|of|in|is|was|then|like)\W*$", re.IGNORECASE)  # nothing anybody means as a request
 OPEN_CONFIG = re.compile(
     r"(?:please )?(?:open|show|edit|change)(?: me)?(?: up)? (?:(?:(?:the|my|your|jarvis'?s?|tenna'?s?|ultron'?s?) )?config(?:uration)?(?: file)?|(?:your|jarvis'?s?|tenna'?s?|ultron'?s?) settings(?: file)?)(?: please)?[.!?]*",
     re.IGNORECASE,
@@ -651,11 +652,16 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
     def hear_again(text: str) -> str:
         """The text with learned corrections, and in the sick voice mode maybe what a second try made of it."""
         text = careful.fix(text)
-        if careful.is_on() and WAKE.match(text) and not makes_sense(text) and not notes.is_waiting():
+        short = len(text.split()) <= 9 and not is_question(text)
+        if (careful.is_on() or short) and WAKE.match(text) and not makes_sense(text) and not notes.is_waiting():
             other = careful.fix(ears.as_jarvis(transcriber.again()))
             if WAKE.match(other) and makes_sense(other):
                 return other
         return text
+
+    def nothing_said(text: str) -> bool:
+        """Whether this is only a scrap like "It's", without his name and without a question that it could answer."""
+        return not WAKE.match(text) and not ask.is_waiting() and not notes.is_waiting() and not party.is_on() and bool(SCRAP.match(text))
 
     def did_you_mean(text: str, no_app: bool = False) -> Reply | None:
         """A question back: about an app with almost this name, or in the sick voice mode about a command that is almost the same."""
@@ -737,7 +743,10 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
             ears.keep_listening, ears.patience = dictation.is_on(), dictation.QUIET if dictation.is_on() else 0.0
             continue
         if not typed:
-            text = hear_again(text)
+            if nothing_said(text):
+                ears.keep_listening = True  # the user is still thinking, or somebody else talked
+                continue
+            text = hear_again(without_fillers(text))
             if (fixed := careful.correction(text, makes_sense)) and not party.is_on():
                 if notes.is_about(normalize(fixed[1])):  # the wrong one is in there already
                     notes.handle("delete my last note", "")

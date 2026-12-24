@@ -19,7 +19,7 @@ OPENINGS = (
     "quiz me on my", "test me on my", "what time is it in", "how many days until", "remind me", "add milk to my shopping list", "what's on my shopping list", "flip a coin", "roll a dice", "roll two dice", "pick a number", "what should I play",
     "learn what I like from my YouTube", "read this to me", "what's new in", "who just messaged me", "read my messages", "read my last message", "what did I miss", "start recording", "stop recording", "mark that", "that was funny", "give me title ideas for",
     "I'm stuck", "I need a hint", "give me a hint", "another hint", "I give up", "tell me a joke", "search for the best", "how do I beat", "lock the computer", "close everything", "turn the volume up", "turn the volume down", "make a backup",
-    "I'm sick", "I'm better", "no, I said", "did you mean", "how much battery", "empty the trash", "log out", "focus for", "screen time",
+    "I'm sick", "I'm better", "happy Christmas, bro", "merry Christmas, bro", "thanks, bro", "what's up, bro", "no, I said", "did you mean", "how much battery", "empty the trash", "log out", "focus for", "screen time",
 )  # fmt: skip
 # Whole commands that mean the same however they are misheard. Only those that are easy to undo.
 FIXED = (
@@ -28,9 +28,37 @@ FIXED = (
     "turn off your screen", "what channel am i in",
     "watch my screen", "stop watching", "comment on my game", "just watch", "recap",
     "start dictation", "stop dictation", "start a stopwatch", "start the stopwatch", "stop the stopwatch", "who just messaged me", "read my last message", "what did i miss", "flip a coin", "read this to me", "tell me when my download is done",
+    "quiz me on my notes", "test me on my notes", "stop reading my messages", "take a note", "watch my screen", "read my notes",
     "learn what i like from my youtube", "start recording", "stop recording", "what should i play", "what should i watch", "tell me a joke", "open discord and mute me",
 )  # fmt: skip
 CLOSE_ENOUGH = 0.78
+
+FILLER = re.compile(r"(?<![\w'-])(?:u+m+|u+h+|e+r+m*|h+m+)(?![\w'-])[,.]*\s*", re.IGNORECASE)
+TWICE = re.compile(r"\b(some|the|a|an|to|i|my|and|is|in|of|on|it|me|for|with|you|can|what|that)(?:,? \1\b)+", re.IGNORECASE)
+CALLED_TWICE = re.compile(r"\bJarvis\b(?:\W+Jarvis\b)+", re.IGNORECASE)
+
+
+def without_fillers(text: str) -> str:
+    """ "Jarvis, um, open the the browser" without what nobody means to say."""
+    plain = CALLED_TWICE.sub("Jarvis", TWICE.sub(r"\1", FILLER.sub("", text))).strip()
+    return plain if re.search(r"\w", plain) else text
+
+
+SPELLINGS = (("ph", "f"), ("ck", "k"), ("qu", "kw"), ("tion", "shn"), ("ght", "t"), ("kn", "n"), ("wh", "w"), ("z", "s"), ("c", "k"), ("x", "ks"))
+
+
+def sound(words: str) -> str:
+    """Roughly how it sounds: "daff punk" and "Daft Punk" are nearly the same."""
+    words = words.lower().replace(" ", "")
+    for written, spoken in SPELLINGS:
+        words = words.replace(written, spoken)
+    return re.sub(r"(.)\1+", r"\1", re.sub(r"[aeiouy]+", "a", words))
+
+
+def alike(one: str, other: str) -> tuple[float, float]:
+    """How much two phrases have in common, as they are written and as they sound."""
+    written = difflib.SequenceMatcher(None, one.replace(" ", ""), other.replace(" ", ""), autojunk=False).ratio()
+    return written, difflib.SequenceMatcher(None, sound(one), sound(other), autojunk=False).ratio()
 
 
 class Hints:

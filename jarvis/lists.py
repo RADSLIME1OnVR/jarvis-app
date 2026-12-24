@@ -11,6 +11,7 @@ from .pc import DATA_HOME
 FILE = DATA_HOME / "jarvis" / "lists.json"
 _LIST = r"(?:(?:my|the|our|a) )?(?:(?P<list>to ?do|[a-z0-9]+(?: [a-z0-9]+)?) )?list"
 ADD = re.compile(rf"^(?:please |can you |could you )*(?:add|put|write|note) (?P<what>.+?) (?:to|on|onto|in) {_LIST}(?: please)?$")
+BARE = re.compile(r"^(?:please |can you |could you )*add (?P<what>(?!me\b|him\b|her\b|them\b|a (?:friend|timer|reminder|note|new)\b)(?!.* (?:to|on|in|as) ).{3,60})$")
 READ = re.compile(rf"^(?:what(?: is| s|s)?(?: still)? on|read(?: me)?|show(?: me)?|tell me|check|what do i (?:still )?(?:have|need) on) {_LIST}$")
 TODO = re.compile(r"^what (?:do i (?:still )?(?:have|need) to do|are my (?:to ?dos|tasks))$")
 REMOVE = re.compile(rf"^(?:please |can you )*(?:remove|take|delete|cross|check|tick|scratch|mark) (?:off )?(?P<what>.+?)(?: as done)?(?: off)? (?:from|off|off of|on|of) {_LIST}$")
@@ -72,6 +73,11 @@ def handle(command: str, said: str) -> Reply | None:
     if WHICH.match(command):
         lists = {k: v for k, v in load().items() if v}
         return Reply(f"You have {_and([f'a {k} list with {len(v)}' for k, v in lists.items()])}." if lists else "You have no lists yet. Say, for example: add milk to my shopping list.", chat=True)
+    if found := BARE.match(command):
+        from . import ask
+
+        item = _items(found["what"], command, said)
+        return ask.first(f"Should I add {_and(item)} to your shopping list?", lambda: handle(f"add {found['what']} to my shopping list", f"{said} to my shopping list"), "OK, I won't.")
     if found := CLEAR.match(command):
         name, lists = _name(found["list"]), load()
         if not lists.get(name):

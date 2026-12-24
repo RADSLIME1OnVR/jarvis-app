@@ -63,6 +63,7 @@ def test_waits_for_a_download(monkeypatch):
     for text in ("tell me when my download is done", "start a download, then say tell me when my download is done", "start a download then tell me when it's done", "monitor my download"):
         assert "next ten minutes" in say(text)
     assert told[-1] == "waiting"
+    monkeypatch.setattr(downloads, "_watch", lambda tell: None)  # it would go on after this test
     going["a"] = "castle.zip"
     assert say("let me know when it's done") == "OK, I'll tell you when castle.zip is done."
 

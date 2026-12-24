@@ -22,6 +22,7 @@ KINDS = {
     43: "button", 129: "button", 62: "button", 7: "check", 8: "check", 130: "check", 44: "choice", 45: "choice", 88: "link", 33: "menu", 35: "menu item", 37: "tab",
     61: "box", 79: "box", 77: "box", 40: "password", 52: "box", 11: "list", 32: "item", 91: "item",
 }  # fmt: skip
+PAGES = (82, 95)  # a web page, also one inside another
 IN_MENUS = (33, 35, 41, 8, 45)  # what is in a closed menu can be used too
 TEXTS = (29, 116, 73, 83, 2)  # labels and the like, to know what a question is about
 WINDOWS_ = (23, 16, 69, 2)  # frames, dialogs, windows and alerts
@@ -166,6 +167,8 @@ def look(whole: bool = False) -> tuple[str, list[Control], str]:
             for node, role, name, state, children in _look(bus, level, until):
                 if node != window[0] and not whole and not _has(state, SHOWING) and role not in IN_MENUS:
                     continue
+                if role in PAGES and not _has(state, SHOWING):
+                    continue  # a page in another tab, or an advert further down
                 kind = KINDS.get(role, "")
                 if kind == "box" and not (_has(state, EDITABLE) or role in (79, 52)):
                     kind = ""
@@ -192,6 +195,13 @@ def _named(bus: Bus, controls: list[Control], until: float) -> list[Control]:
                 label = bus.one(Properties(_at(tuple(targets[0]))).get("Name"), 1)
                 control.name = str(label[0][1]).strip() if label else ""
     return controls
+
+
+def addresses(controls: list[Control]) -> list[str]:
+    """Where these links go to, or "" for those that don't say."""
+    with Bus() as bus:
+        found = bus.ask([new_method_call(_at(c.handle, "Hyperlink"), "GetURI", "i", (0,)) for c in controls], time.monotonic() + PATIENCE)
+    return [str(f[0]) if f else "" for f in found]
 
 
 def press(control: Control) -> bool:

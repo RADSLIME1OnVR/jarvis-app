@@ -38,7 +38,7 @@ NAME = re.compile(r"\b(?:j|ch|g|dj)[aeu]r?[vb][aei]s\b", re.IGNORECASE)  # also 
 # What the transcriber sometimes makes of "Jarvis". These are other names too, so only at the start, only when the wake word
 # model heard something like "Jarvis" as well, and not in "Travis is coming over".
 SOUNDS_LIKE = re.compile(
-    r"^(\W*(?:(?:hey|hi|okay|ok|yo|so|um|uh)\W+)*)(?:[dt]?r[ae]r?[vb][aeiu]s|t[ae]r?[vb][aeiu]s|d[aeu]r?[vb][aei]s|jorgis|jarvus)\b(?!'|\W+(?:is|was|has|had|and|said|says|will|did|does|told|got|came|went)\b)",
+    r"^(\W*(?:(?:hey|hi|okay|ok|yo|so|um|uh)\W+)*)(?:[dt]?r[ae]r?[vb][aeiu]s|t[ae]r?[vb][aeiu]s|d[aeu]r?[vb][aei]s|jorgis|jarvus|(?:(?<=hey.)|(?<=hey..))dr[aeiy]+v[aeiou]+r?st?|tr[ae]v[aeiu]sty)\b(?!'|\W+(?:is|was|has|had|and|said|says|will|did|does|told|got|came|went)\b)",
     re.IGNORECASE,
 )
 SOUNDS_LIKE_THRESHOLD = 0.1

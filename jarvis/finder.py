@@ -10,6 +10,7 @@ from . import ask
 from .apps import normalize
 from .commands import Reply
 from .folders import find_folder
+from .hearing import alike
 from .process import open_path
 
 KINDS = {
@@ -25,6 +26,8 @@ FIND = [
     re.compile(rf"^(?:please |can you |could you |help me )*(?:find|locate|look for|search for|where is|where s|wheres) (?:the |my |a )?(?P<kind>{_KIND})s? (?:called |named |with the name |titled |that is called |that s called |i called |of (?:the |my |a )?)(?P<name>.+?){_IN}$"),
     re.compile(rf"^(?:please |can you |could you |help me )*(?:find|locate|where is|where s|wheres) (?:the |my |a )(?P<name>.+?) (?P<kind>{_KIND}){_IN}$"),
 ]
+PLAIN = re.compile(r"^(?:please |can you |could you |help me )*(?:(?:find|locate|look for|search for) my|find the) file (?P<name>.+)$")
+ENDING = re.compile(r" (?:dot|point) (?P<ending>(?:m ?p ?|j ?p ?|p ?n ?|p ?d ?|t ?x ?|w ?a ?|d ?o ?c ?)(?:3|4|three|four|e? ?g|f|t|v|x)?)$")
 ANY = re.compile(r"^(?:please |can you |could you |help me )*(?:find|locate|where is|where s|wheres|where did i (?:put|save)) (?:my |the file |a file |file )(?P<name>[a-z0-9 ]+?)(?: file)?$")
 NAMELESS = re.compile(r"^(?:please |can you |could you |help me )*(?:find|locate|look for|search for) (?:a|my|the|some) files?$")
 SECONDS = 4.0
@@ -36,7 +39,8 @@ def search(name: str, kind: str = "file", top: Path | None = None) -> list[Path]
     """The files that fit best, the newest first."""
     endings = set(KINDS[kind].split())
     wanted, end = re.sub(r"\b(?:dot|point) (?=\w+$)", "", normalize(name)).split(), time.monotonic() + SECONDS
-    exact, holding, close = [], [], []
+    exact, holding, close, sounding = [], [], [], []
+    spoken = " ".join(wanted)
     level = [top or Path.home()]
     for _ in range(DEEPEST):
         below = []
@@ -63,6 +67,8 @@ def search(name: str, kind: str = "file", top: Path | None = None) -> list[Path]
                     holding.append(file)
                 elif difflib.SequenceMatcher(None, title, " ".join(wanted)).ratio() >= 0.85:
                     close.append(file)
+                elif len(title) >= 5 and (like := sum(alike(title, spoken)) / 2) >= 0.72:
+                    sounding.append((like, file))
         level = below
 
     def when(file: Path) -> float:
@@ -71,13 +77,22 @@ def search(name: str, kind: str = "file", top: Path | None = None) -> list[Path]
         except OSError:
             return 0
 
+    if not (exact or holding or close):  # maybe it was heard wrong
+        return [file for _, file in sorted(sounding, key=lambda s: -s[0])][:1]
     return sorted(exact or holding or close, key=when, reverse=True)
 
 
 def handle(command: str, said: str) -> Reply | None:
     if NAMELESS.match(command):
         return Reply("What's it called? Say: find my file called, and the name.", chat=True)
-    if not (found := next((m for p in FIND if (m := p.match(command))), None)):
+    found = next((m for p in FIND if (m := p.match(command))), None)
+    if not found and (plain := PLAIN.match(command)):
+        name, kind = plain["name"], "file"
+        if ending := ENDING.search(name):
+            name, said_ending = name[: ending.start()], "." + ending["ending"].replace(" ", "").replace("three", "3").replace("four", "4")
+            kind = next((k for k, endings in KINDS.items() if said_ending in endings.split()), "file")
+        found = {"kind": kind, "name": name, "where": None}
+    if not found:
         # "Find my homework" can mean a file. If there is none, somebody else answers.
         if not (loose := ANY.match(command)) or loose["name"] in ("phone", "keys", "location") or not search(loose["name"]):
             return None

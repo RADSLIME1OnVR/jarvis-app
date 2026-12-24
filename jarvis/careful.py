@@ -7,8 +7,8 @@ import time
 from collections.abc import Callable, Iterable
 
 from .apps import CONFIG, load_config, normalize, set_setting
-from .commands import OPEN, WAKE, Reply, strip_wake_word
-from .hearing import FIXED
+from .commands import OPEN, QUESTION, WAKE, Reply, strip_wake_word
+from .hearing import FIXED, alike
 from .pc import replace
 
 FILE = CONFIG.with_name("heard.json")
@@ -16,7 +16,9 @@ MOST = 200
 SICK = re.compile(r"^(?:(?:i m|i am|im|i feel|i ve been|i have been) (?:(?:so|really|still|kinda|a bit|pretty|very|feeling) )*(?:sick|ill|under the weather|hoarse|losing my voice)|i(?: ve)?(?: have)?(?: got| caught)? (?:a |the )?(?:cold|flu|sore throat|stuffy nose|blocked nose)|my (?:voice|throat|nose) (?:is|s|sounds) (?:.{0,20})?(?:gone|hoarse|sore|weird|sick|off|stuffy|blocked|bad)|(?:turn on |use )?(?:sick|careful)(?: voice| listening)?(?: mode)?(?: on)?|listen (?:more )?carefully(?: to me)?)(?: (?:today|right now|now|again|so .+))?$")
 WELL = re.compile(r"^(?:(?:i m|i am|im|i feel) (?:(?:feeling|all|much|finally) )*(?:better|healthy|well)(?: (?:now|again))?|(?:i m|i am|im) (?:not (?:sick|ill)(?: anymore| any more)?|no longer sick)|my voice is (?:back|fine|normal)(?: again| now)?|(?:turn off (?:the )?(?:sick|careful)(?: voice| listening)?(?: mode)?|(?:sick|careful)(?: voice| listening)?(?: mode)? off))$")
 NO = re.compile(r"^(?:no|nope|wrong|that s wrong|that s not (?:it|right|what i said))?\W*(?:(?:i|i ve) (?:said|meant|mean|was saying|say)|i (?:actually |really )(?:said|meant)|it s supposed to be|it should be|what i said was)\W+(?P<right>.+?)(?:,? (?:not|instead of) (?P<wrong>.+))?$", re.IGNORECASE)
-ASK_FROM, SURE_FROM = 0.62, 0.78
+ASK_FROM = 0.62  # in the sick voice mode
+USUAL, SOUNDS = 0.7, 0.76  # otherwise: how much it is like a command on average, and how much it has to sound like it
+NO_COMMAND = re.compile(r"^(?:i|you|he|she|it|we|they|this|that|there|my|your|yes|no|thanks|thank|add)\b")
 SMALL = set("a an the to of in on at it is my me you i and or for with that this do be was are not no yes he she we they as by so if up out off".split())
 _last = ""  # what he heard last, without his name
 _when = 0.0
@@ -148,12 +150,14 @@ def guess(text: str, understood: Callable[[str], bool], names: Iterable[str] = (
         known = {normalize(n): n for n in names}
         if near := difflib.get_close_matches(normalize(found[1]), known, 1, 0.6):
             return f"open {known[near[0]]}"
-    if not is_on():
+    near = {c: alike(command, c) for c in FIXED}
+    best = max(near, key=lambda c: sum(near[c]))
+    written, sounds = near[best]
+    if is_on():
+        return best if written >= ASK_FROM else ""
+    if QUESTION.match(command) or NO_COMMAND.match(command):
         return ""
-    said = command.replace(" ", "")
-    alike = {c: difflib.SequenceMatcher(None, said, c.replace(" ", ""), autojunk=False).ratio() for c in FIXED}
-    best = max(alike, key=alike.get)
-    return best if ASK_FROM <= alike[best] else ""
+    return best if (written + sounds) / 2 >= USUAL and sounds >= SOUNDS else ""
 
 
 FORM = {"type": "object", "properties": {"sentence": {"type": "string", "maxLength": 300}}, "required": ["sentence"]}
@@ -162,7 +166,7 @@ FORM = {"type": "object", "properties": {"sentence": {"type": "string", "maxLeng
 def tidy(words: str, brain, about: str = "") -> str:
     """The sentence as it must have been meant, if the brain finds a word that makes no sense there but sounds like one that does."""
     messages = [
-        {"role": "system", "content": "You fix speech recognition mistakes. The user has a cold, so sometimes a word was heard wrong. If a word makes no sense in its sentence, replace it with the word that sounds almost the same and does make sense. Example: \"the dragon is week too ice\" becomes \"the dragon is weak to ice\". Change nothing else: no better style, no other names, no added words. If everything makes sense, repeat the sentence exactly."},
+        {"role": "system", "content": "You fix speech recognition mistakes. Sometimes a word was heard wrong. If a word makes no sense in its sentence, replace it with the word that sounds almost the same and does make sense. Example: \"the dragon is week too ice\" becomes \"the dragon is weak to ice\". Change nothing else: no better style, no other names, no added words. If everything makes sense, repeat the sentence exactly."},
         {"role": "user", "content": (f"(The user is playing {about}.)\n" if about else "") + words},
     ]
     try:

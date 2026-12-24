@@ -35,7 +35,7 @@ def handle_experimental(text: str, brain=None) -> Reply | None:
     said = re.sub(r"[\s.!?]+$", "", WAKE.sub("", text.strip(), count=1))
     if reply := careful.handle(command) or odd.handle(command, said) or backup.handle(command, said):
         return reply
-    notes.tidy = (lambda words: careful.tidy(words, brain, games.now() or "")) if brain and careful.is_on() else str
+    notes.tidy = (lambda words: careful.tidy(words, brain, games.now() or "")) if brain and (careful.is_on() or not getattr(brain, "gaming", True)) else str
     for name, usual, handle in FEATURES:
         if (name == "screen_time" or is_on(name, usual)) and (reply := handle(command, said)):
             return reply

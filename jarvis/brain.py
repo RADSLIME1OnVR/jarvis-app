@@ -19,7 +19,7 @@ from pathlib import Path
 
 from .casual import ACTIONS, is_hint
 from .apps import CONFIG, App, match_app, nicknames, normalize
-from .commands import COMMAND, is_question
+from .commands import COMMAND, WAKE, is_question
 from . import careful, games, live, load, seasons, sight, web
 from .commands import Reply, start
 from .focus import active_title
@@ -166,6 +166,13 @@ LORE = re.compile(
     r"|\b(?:what|which) (?:game|film|movie|show|series|episode|dlc|anime)\b|\b(?:lore|dlc|final boss|release date)\b",
     re.IGNORECASE,
 )
+# Its memory is old, so what is new comes from the internet.
+NEWS = re.compile(
+    r"\b(?:latest|news (?:about|on|in|from)|happening (?:in|with|at|to)|going on (?:in|with|at)|who won|who is winning|(?:come|comes|coming|came) (?:back|out)|releas(?:e|es|ed|ing)|return(?:s|ing)?"
+    r"|next (?:update|season|episode|event|match|tournament)|world champion(?:ship)?|still (?:available|popular)|right now in)\b",
+    re.IGNORECASE,
+)
+WANTS_TO_KNOW = re.compile(r"\b(?:info(?:rmation)?|tell me|give me|find out|update me|catch me up|do you know|any idea)\b", re.IGNORECASE)
 # The weather where the user is. With another place in the question, the model picks it out.
 WEATHER = re.compile(
     r"\bweather\b|\bforecast\b|\b(?:is it|will it|going to|gonna) (?:be )?(?:rain|snow|cold|hot|warm|sunny|windy)\w*|\b(?:cold|hot|warm|raining|snowing) (?:outside|out|today|tomorrow|tonight)\b"
@@ -196,9 +203,10 @@ _YES = r"(?:yes|yeah|yea|yep|yup|ya|sure|ok|okay|alright|please|go ahead|go for 
 AGREES = re.compile(rf"^\W*{_YES}(?:\W+(?:and )?{_YES})*\W*$", re.IGNORECASE)
 PROMISE = re.compile(
     r"^\W*(?:(?:sure|okay|ok|alright|right|certainly|of course|very well|absolutely|yes|no problem|understood|got it)\b(?:,? (?:sir|boss))?[\s,.!]*)?(?:(?:i(?:'m| am) )?(?:now )?(?:(?:checking|searching)(?=\W*$|[.,!…]|\s+(?:now|that|it|this|for|on|the|online)\b)|looking (?:it|that|this|into))|"
-    r"let me (?:just |quickly )?(?:check|look|search|find out)|i(?:'ll| will| shall|'m going to| am going to) (?:just |now |quickly )?(?:check|look (?:it|that|this|into)|search|find out)|(?:one|just a|give me a) (?:moment|second|sec))\b",
+    r"let me (?:just |quickly )?(?:check|look|search|find out)|i(?:'ll| will| shall|'m going to| am going to) (?:just |now |quickly )?(?:check|look (?:it|that|this|into)|search|find out)|i(?:'ll| will| shall|'m going to| am going to) (?:now )?(?:consult|go online|(?:do|run|start|perform|initiate) (?:a|an|the)(?: \w+)? search)|(?:i(?:'m| am) )?(?:now )?(?:consulting|(?:initiating|running|performing|starting|conducting|doing) (?:a|an|the)(?: \w+)? search)|(?:one|just a|give me a) (?:moment|second|sec))\b",
     re.IGNORECASE,
 )
+ASKS_FOR_IT = re.compile(r"\b(?:like|want|need) you to (?:check|look|search|find)\b|^\W*(?:(?:just|please|then|yes|yeah|sure|ok|okay)\W+)*(?:look|check|search|google|find out)\b.{0,60}$", re.IGNORECASE)
 CHECKING = "Checking."
 SENTENCE_END = re.compile(r"([.!?…]+[\"'”’)]*)(?=\s)")
 NOT_THE_END = re.compile(r"(?:\b(?:mr|mrs|ms|dr|st|vs|etc|jr|sr|no|e\.g|i\.e|approx|[a-z])|^\s*\d+|\n\s*\d+)\.$", re.IGNORECASE)  # "Dr.", "J.", or the number of a list
@@ -335,11 +343,17 @@ def where_am_i(text: str, city: str) -> str | None:
     return "I don't know, because no city is filled in. Add yours under Your city on the Brain page of my app."
 
 
+def offers_to_check(words: str) -> bool:
+    """Also when he asks something else after it."""
+    return any(OFFER.search(part) for part in re.split(r"(?<=[.!?])\s+", words))
+
+
 def must_look_up(text: str, game: str = "", known: str = "") -> str:
     """What to search for if memory isn't good enough for this question, or "". known is what the user told Jarvis about themselves."""
-    asked = re.sub(r"\b(?:tell me|can you|do you know|in this game)\b", " ", text, flags=re.IGNORECASE)
+    asked = re.sub(r"\b(?:tell me|can you|could you|do you know|in this game|(?:give|get|find) me|(?:some |any |more )?info(?:rmation)?(?: (?:on|about|as to))?)\b", " ", WAKE.sub("", text, count=1), flags=re.IGNORECASE)
     in_game = bool(game and IN_GAME.search(asked))
-    if not is_question(text) or not (LORE.search(asked) or in_game):
+    news = not in_game and bool(NEWS.search(asked)) and not re.search(r"\bi\b", asked, re.IGNORECASE)
+    if not (is_question(text) or news and WANTS_TO_KNOW.search(text)) or not (LORE.search(asked) or in_game or news):
         return ""
     if PERSONAL.search(re.sub(r"\bhow (?:do|can) you\b", "", asked, flags=re.IGNORECASE)):
         return ""  # about the user, or about something said before, which only the model can follow
@@ -348,7 +362,7 @@ def must_look_up(text: str, game: str = "", known: str = "") -> str:
     if any(re.search(rf"\b{re.escape(n)}\b", known, re.IGNORECASE) for n in names):
         return ""  # a friend, not a character
     asked = " ".join(asked.split()).strip(" ?.!,")
-    return f"{game} {asked}" if game and normalize(game) not in normalize(asked) else asked
+    return f"{game} {asked}" if game and not news and normalize(game) not in normalize(asked) else asked
 
 
 def saved_model() -> str | None:
@@ -737,7 +751,7 @@ class Brain:
             self.offer = None
         self.spoken = ""
         offered, self.offer = self.offer, None
-        checking = offered if offered and AGREES.match(text) else None
+        checking = offered if offered and (AGREES.match(text) or ASKS_FOR_IT.search(text)) else None
         wanted_to_know = checking[0] if checking else text
         question = {"role": "user", "content": time.strftime("[%A, %B %d, %Y, %I:%M %p] ") + text}
         # The reminder isn't kept in the history, so it doesn't pile up or outlive a switch.
@@ -817,7 +831,7 @@ class Brain:
             answer = {"content": self._spoken(again) or answer.get("content", "")}
         reply = self._act(text, answer, apps, aliases, launch, type_text, search)
         self._keep(before, question, answer, reply)
-        if reply.chat and OFFER.search(reply.text):
+        if reply.chat and offers_to_check(reply.text):
             self.offer = (wanted_to_know, reply.text)
         if checking and reply.chat:
             reply = replace(reply, text=f"{CHECKING} {reply.text}")  # what he said already, and then the answer

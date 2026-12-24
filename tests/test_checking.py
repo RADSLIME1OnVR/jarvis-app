@@ -27,9 +27,9 @@ def say(words):
 
 
 def test_checks_after_a_yes_and_then_says_the_answer(talk):
-    assert talk("When does Portal 3 come out?", say("I'm not sure. Want me to check?")).endswith("check?")
+    assert talk("Is Portal 3 any good?", say("I'm not sure. Want me to check?")).endswith("check?")
     assert talk("yeah, go ahead", say("It comes out on June 24.")) == "Checking. It comes out on June 24."
-    assert talk.said == ["Checking."] and talk.looked_up == ["When does Portal 3 come out"]
+    assert talk.said == ["Checking."] and talk.looked_up == ["Is Portal 3 any good"]
     assert talk("yes", say("Great.")) == "Great." and len(talk.looked_up) == 1  # the offer is used up
 
 
@@ -44,7 +44,7 @@ def test_never_leaves_it_at_checking(talk):
 
 
 def test_something_else_is_not_a_yes(talk):
-    talk("When does Portal 3 come out?", say("Not sure. Want me to check?"))
+    talk("Is Portal 3 any good?", say("Not sure. Want me to check?"))
     assert talk("I like cats", say("Cats are great.")) == "Cats are great." and talk.looked_up == []
 
 
