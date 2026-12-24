@@ -129,6 +129,10 @@ Experimental (new, may still change; each has a switch on the Experimental page)
 - Voice notes: "take a note", "note that the boss is weak to fire", "what did I write down today?", "read my last note", "delete that note". They are in `Jarvis notes.md` in your Documents folder.
 - Reading: "read this to me" reads the text you selected, or what you copied. Selected text needs `wl-clipboard` on Linux; on Windows, copy it first.
 - Days: "how many days until Christmas?", "what day is July 4th?"
+- Downloads: "tell me when my download is done", "how far is my download?" He watches your Downloads folder and Steam.
+- Files: "find my file called castle", "find the video named boss fight in downloads". He asks before he opens it. For programs he only opens the folder.
+- Game news: "what's new in Terraria?" reads the latest announcement for an installed Steam game.
+- Clocks: "what time is it in Tokyo?", "start a stopwatch", "stop the stopwatch"
 - Study: "quiz me on my history notes" asks five questions from a document in Downloads, Documents or Desktop, or from your library, and checks your answers. It needs the brain, and he can make mistakes.
 - Breaks: pick how long you want to play before he suggests one. Off until you choose a time.
 - Screen time: "what's my screen time today?", "how long did I use Discord this week?" Off until you turn it on. He writes down only the names of the apps, on this PC, and deletes them after 30 days.

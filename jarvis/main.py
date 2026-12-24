@@ -22,7 +22,7 @@ from .gamefiles import handle_game_files, press
 from .hearing import names_here, repair
 from .history import note, note_error, recent
 from .memory import Memory, handle_memory, is_memory_question
-from . import ask, briefing, captures, clipboard, clips, diagnostics, dictation, documents, endings, experimental, focusing, followup, library, party, plugins, routines, screen, screentime, sessions, sight, state, tasks, timers, workspaces
+from . import ask, briefing, captures, clipboard, clips, diagnostics, dictation, documents, downloads, endings, experimental, focusing, followup, library, party, plugins, routines, screen, screentime, sessions, sight, state, tasks, timers, workspaces
 from .pc import WINDOWS
 from .playlists import handle_playlists
 from .playtime import handle_playtime
@@ -519,9 +519,11 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         if not timers.bell.stopped:  # after his name, the user wants to say something
             speak(words, True)
 
-    def take_a_break(words: str) -> None:
+    def speak_up(words: str) -> None:
         say(words)
         speak(words, True)
+
+    downloads.tell = speak_up
 
     def _switch_for_game(game: str | None) -> None:
         nonlocal automatic
@@ -539,7 +541,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         state.tell(ready=True, gaming=current is GAMING)
         watch(game_changed, game_closed)
         timers.watch(time_is_up)
-        screentime.watch(take_a_break, installed)
+        screentime.watch(speak_up, installed)
         if focusing.is_on():  # from before a restart
             focusing.hold_notifications()
         atexit.register(lambda: captures.stop() if captures.recording_here else None)

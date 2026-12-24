@@ -2,7 +2,7 @@
 
 import re
 
-from . import aloud, countdown, dictation, lists, maths, notes, picks, quiz, screentime
+from . import aloud, clocks, countdown, dictation, downloads, finder, gamenews, lists, maths, notes, picks, quiz, screentime
 from .apps import load_config, normalize
 from .commands import WAKE, Reply, strip_wake_word
 
@@ -12,6 +12,9 @@ FEATURES = [
     ("dictation", True, dictation.handle),
     ("read_aloud", True, aloud.handle),
     ("countdown", True, countdown.handle),
+    ("clocks", True, clocks.handle),
+    ("downloads", True, downloads.handle),
+    ("find_files", True, finder.handle),
     ("lists", True, lists.handle),
     ("math", True, maths.handle),
     ("picks", True, picks.handle),
@@ -29,6 +32,9 @@ def handle_experimental(text: str, brain=None) -> Reply | None:
     said = re.sub(r"[\s.!?]+$", "", WAKE.sub("", text.strip(), count=1))
     for name, usual, handle in FEATURES:
         if (name == "screen_time" or is_on(name, usual)) and (reply := handle(command, said)):
+            return reply
+    if gamenews.ASKED.match(command) and is_on("game_news") and load_config().get("brain", {}).get("internet") is not False:
+        if reply := gamenews.handle(command, said, brain):
             return reply
     if quiz.START.match(command) and is_on("quiz"):
         return _with_brain(command, said, brain)
