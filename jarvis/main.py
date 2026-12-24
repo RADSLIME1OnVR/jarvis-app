@@ -27,7 +27,7 @@ from .pc import WINDOWS
 from .playlists import handle_playlists
 from .playtime import handle_playtime
 from .modes import GAMING, MODES, NORMAL, Mode, requested_mode
-from .mute import press_mute, switch_running, take_requests
+from .mute import only_one, press_mute, switch_running, take_requests
 from .personality import Personality, add_quip, requested_personality
 from .process import use_small_cores
 from .search import go_to_chat, in_chat, open_ready, open_site, search, site_address, web_search_site
@@ -334,6 +334,21 @@ def voice_settings() -> dict:
     return settings
 
 
+def alone(mode: str, patience: float = 20) -> bool:
+    """Whether this is the only Jarvis. If not, the other one gets the mode, as soon as it has loaded."""
+    until = time.monotonic() + patience
+    while True:
+        if switch_running(mode):
+            print(f"Jarvis is already running, so I switched it to {mode} mode.")
+            return False
+        if only_one():
+            return True
+        if time.monotonic() > until:
+            print("Another Jarvis is still starting up, so I left it to that one.")
+            return False
+        time.sleep(0.2)
+
+
 def listen(recording: Path | None, mode_name: str = "") -> None:
     from .listen import Ears, Microphone, Transcriber
     from .voice import ASK, Speaker, list_voices, requested_voice
@@ -343,8 +358,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
     start_mode = mode_name or load_config().get("voice", {}).get("mode", "normal")
     if start_mode not in MODES:
         raise RuntimeError('In config.toml, mode must be "normal" or "gaming".')
-    if recording is None and switch_running(start_mode):
-        print(f"Jarvis is already running, so I switched it to {start_mode} mode.")
+    if recording is None and not alone(start_mode):
         return
     print("Starting up. The first run downloads the speech models, so it takes longer.", flush=True)
     settings = voice_settings()

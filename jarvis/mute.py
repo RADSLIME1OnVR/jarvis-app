@@ -8,8 +8,15 @@ from pathlib import Path
 
 from .pc import RUNTIME, WINDOWS
 
+if WINDOWS:
+    import msvcrt
+else:
+    import fcntl
+
 RUNNING = RUNTIME / "jarvis.pid"
 WANTED_MODE = RUNNING.with_name("jarvis.mode")
+LOCK = RUNNING.with_name("jarvis.lock")
+_lock = None  # open for as long as this Jarvis runs
 
 
 def take_requests(toggle_mute: Callable[[], None], set_mode: Callable[[str], None]) -> None:
@@ -18,6 +25,28 @@ def take_requests(toggle_mute: Callable[[], None], set_mode: Callable[[str], Non
     signal.signal(signal.SIGUSR2, lambda *_: set_mode(WANTED_MODE.read_text()))
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))  # so that everything is closed properly
     RUNNING.write_text(str(os.getpid()))
+
+
+def only_one() -> bool:
+    """Claim the place of the one listening Jarvis, also while it is still loading. False if another one has it.
+
+    The system gives the place back when this program ends, even after a crash.
+    """
+    global _lock
+    if _lock:
+        return True
+    file = LOCK.open("a+b")
+    try:
+        if WINDOWS:
+            file.seek(0)
+            msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        file.close()
+        return False
+    _lock = file
+    return True
 
 
 def alive(pid: int) -> bool:
