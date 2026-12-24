@@ -5,6 +5,7 @@ import re
 from . import aloud, clocks, countdown, dictation, downloads, feed, finder, gamenews, lists, maths, notes, picks, quiz, screentime
 from .apps import load_config, normalize
 from .commands import WAKE, Reply, strip_wake_word
+from .memory import Memory
 
 # The setting, whether it is on unless the user says otherwise, and what answers. Each gets the command and the words as they were said.
 FEATURES = [
@@ -40,6 +41,8 @@ def handle_experimental(text: str, brain=None) -> Reply | None:
         return _with_brain(quiz.handle, command, said, brain)
     if feed.START.match(command) and is_on("youtube_taste"):
         return _with_brain(feed.handle, command, said, brain)
+    if feed.SUGGEST.match(command) and is_on("youtube_taste"):
+        return feed.suggest(brain.memory if brain else Memory())
     return None
 
 

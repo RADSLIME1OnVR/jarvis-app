@@ -240,7 +240,7 @@ def test_looks_at_the_screen_only_when_asked(monkeypatch):
     assert reply.text == "A game menu." and reply.chat
     assert len(bodies) == 1 and bodies[0]["messages"][-1]["images"] == ["PICTURE"] and "tools" not in bodies[0]
     tools = [t["function"]["name"] for t in Brain("test", {"sight": False, "internet": False})._tools()]
-    assert tools == ["open_apps", "type_text", "search_in"]
+    assert tools == ["open_apps", "type_text", "search_in", "control_pc"]
 
 
 def test_says_words_out_loud_unless_asked_to_type_them(ask):

@@ -12,7 +12,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from .apps import CONFIG, App, normalize, edit_config, find_apps, load_aliases, load_config, open_app, read_config, set_setting, still_commented
-from .commands import GO_TO, HELLO, OPEN, WAKE, Reply, greeting, handle, is_brain_check, is_clip, is_complete, is_goodbye, is_question, is_shut_down, needs_brain, play_request, search_request, strip_wake_word, text_to_type, to_analyze
+from .commands import GO_TO, HELLO, OPEN, WAKE, Reply, find_named, greeting, handle, is_brain_check, is_clip, is_complete, is_goodbye, is_question, is_shut_down, needs_brain, play_request, search_request, start, strip_wake_word, text_to_type, to_analyze
 from .folders import handle_folder
 from .controls import control
 from .discord import is_where_question, where
@@ -22,7 +22,7 @@ from .gamefiles import handle_game_files, press
 from .hearing import names_here, repair
 from .history import note, note_error, recent
 from .memory import Memory, handle_memory, is_memory_question
-from . import ask, briefing, captures, chat, clipboard, clips, diagnostics, dictation, documents, downloads, endings, experimental, feed, focusing, followup, hands, library, party, plugins, routines, screen, screentime, sessions, sight, state, tasks, timers, workspaces
+from . import ask, briefing, captures, casual, chat, clipboard, clips, diagnostics, dictation, documents, downloads, endings, experimental, feed, focusing, followup, hands, library, party, plugins, routines, screen, screentime, sessions, sight, state, tasks, timers, workspaces
 from .pc import WINDOWS
 from .playlists import handle_playlists
 from .playtime import handle_playtime
@@ -107,6 +107,14 @@ OPEN_CONFIG = re.compile(
 )
 
 
+def can_do_now(command: str, apps: list[App], aliases: dict[str, list[str]]) -> bool:
+    """Whether this is a short request that needs no brain and nothing after it."""
+    return bool(
+        casual.is_about(normalize(command)) or press(normalize(command)) or control(command, apps, aliases)
+        or ((found := OPEN.match(normalize(command))) and (find_named(found[1], apps, aliases, exact=True)[0] or site_address(found[1])))
+    )  # fmt: skip
+
+
 def _respond(text: str, brain, searcher: Callable[..., str | None]) -> Reply:
     from .brain import where_am_i
 
@@ -151,6 +159,18 @@ def _respond(text: str, brain, searcher: Callable[..., str | None]) -> Reply:
 
         return Reply(check_up(brain), chat=True)
     apps, aliases = installed(), load_aliases()
+    talking = getattr(brain, "asked", 0) and time.monotonic() - getattr(brain, "last_used", 0) < 60 and not WAKE.match(text.strip())
+    text = casual.plain(text, apps, aliases, bare=not talking)
+    if parts := casual.in_parts(text, apps, aliases, lambda part: can_do_now(part, apps, aliases)):
+        done = [_respond(part, brain, searcher) for part in parts]
+        return Reply(" ".join(d.text for d in done), any(d.important for d in done))
+
+    def go(name: str) -> str:
+        app, _ = find_named(name, apps, aliases)
+        return start(app, False, open_app, name) if app else f"I couldn't find an app called {name}."
+
+    if reply := casual.handle_casual(strip_wake_word(text), go):
+        return reply
 
     def close(name: str) -> bool:
         action = control(f"close {name}", apps, aliases)
@@ -216,6 +236,14 @@ def _respond(text: str, brain, searcher: Callable[..., str | None]) -> Reply:
         brain.heard_command(WAKE.sub("", text.strip(), count=1), reply.text)
     if reply.understood or brain is None:
         return reply
+
+    def do_action(phrase: str) -> str:
+        if phrase == "resume":
+            return casual.play_music(go).text
+        action = control(phrase, apps, aliases)
+        return action().text if action else ""
+
+    brain.do_action = do_action
     return _ask_brain(brain, WAKE.sub("", text.strip(), count=1), apps, aliases, look_in, launch=launch) or reply
 
 
@@ -587,7 +615,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         apps, aliases = installed(), load_aliases()
         command = strip_wake_word(text)
         return bool(
-            timers.is_about(command) or routines.find_routine(text) or routines.is_making(text) or control(command, apps, aliases) or split_steps(text) or simple(text) or clipboard.is_about(command) or documents.is_about(command)
+            casual.plain(text, apps, aliases) != text or casual.is_about(command) or timers.is_about(command) or routines.find_routine(text) or routines.is_making(text) or control(command, apps, aliases) or split_steps(text) or simple(text) or clipboard.is_about(command) or documents.is_about(command)
             or play_request(command, apps, aliases) or search_request(command) or OPEN.search(command) or HELLO.match(command)
         )  # fmt: skip
 
@@ -599,6 +627,10 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
             return True
         steps = split_steps(text)
         if control(strip_wake_word(text), apps, aliases):
+            return True
+        if (plain := casual.plain(text, apps, aliases)) != text and " " in strip_wake_word(text) and control(plain, apps, aliases):
+            return True
+        if casual.is_finished(strip_wake_word(text)):
             return True
         if steps and steps[-1].enter and not steps[-1].guessed:  # "... and send it" is clearly the end
             return True

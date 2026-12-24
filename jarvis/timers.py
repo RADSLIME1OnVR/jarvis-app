@@ -31,7 +31,7 @@ _UNIT = r"(?P<unit>second|sec|minute|min|hour|hr|day)s?"
 _POLITE = re.compile(r"^(?:please |can you |could you |will you |would you |i want you to |i need you to |go ahead and )+|(?: please| for me| thanks| thank you)+$")
 _NEW = r"(?:set|start|make|create|put on|put|give me|begin|run|add|i need|i want|set up)(?: me)?"
 TIMER = [
-    re.compile(rf"^(?:{_NEW} )?(?:an? |the |another |my )?(?:new )?(?:(?P<name>.+?) )??timer (?:for|to|of|on|at) (?P<long>.+?)(?: (?:for|called|named) (?P<called>.+))?$"),
+    re.compile(rf"^(?:{_NEW} )?(?:an? |the |another |my )?(?:new )?(?:(?P<name>.+?) )??timer (?:(?:for|to|of|on|at) |(?=\d|an? (?:hour|minute)))(?P<long>.+?)(?: (?:for|called|named) (?P<called>.+))?$"),
     re.compile(rf"^(?:{_NEW} )?(?:an? |the |another |my )?(?P<long>.+?) (?P<name>)timer(?: (?:for|called|named) (?P<called>.+))?$"),
 ]
 BARE_TIMER = re.compile(rf"^{_NEW} (?:an? |the |another |my )?(?:new )?(?:(?P<name>.+?) )??timer$")

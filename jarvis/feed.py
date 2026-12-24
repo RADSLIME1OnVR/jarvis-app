@@ -4,8 +4,10 @@ It only happens when they ask, everything is worked out on this PC, and nothing 
 """
 
 import json
+import random
 import re
 import time
+import urllib.parse
 from collections.abc import Callable
 
 from . import ask, sight
@@ -181,6 +183,31 @@ def _remember(memory: Memory, names: list[str]) -> Reply:
     if not new:
         return Reply("I knew all of that already.")
     return Reply('Got it, I\'ll remember that. The Memory page of my app shows it, and you can take things out there.')
+
+
+# ---- and what he does with it
+
+SUGGEST = re.compile(
+    r"^(?:what (?:should|can|could) i watch|(?:find|give|get|show) me something (?:good |fun |new )?to watch|(?:recommend|suggest)(?: me)? (?:a |some )?(?:video|videos|something to watch)"
+    r"|i (?:do not|don t|dont) know what to watch|(?:put on|play|show me) (?:something|a video|some videos|videos) i(?: d| would|ll| ll)? (?:like|enjoy)|pick (?:me )?(?:a|some) videos?(?: for me)?)(?: (?:on|from) youtube)?(?: right now| now| today| tonight)?$"
+)
+LIKED = re.compile(rf"^I like (?P<what>.+) {ENDING}\.?$", re.IGNORECASE)
+_last = ""
+
+
+def suggest(memory: Memory) -> Reply:
+    global _last
+    likes = [found["what"] for fact in memory.all() if (found := LIKED.match(fact["fact"]))]
+    if not likes:
+        return Reply('I don\'t know your taste yet. Say "learn what I like from my YouTube", and I can pick something.', chat=True)
+    _last = random.choice([x for x in likes if x != _last] or likes)
+    picked = _last
+
+    def show() -> Reply:
+        open_result("https://www.youtube.com/results?search_query=" + urllib.parse.quote_plus(picked))
+        return Reply(f"Here is some {picked}.", important=False)
+
+    return ask.first(f"How about some {picked}? I can bring it up on YouTube.", show, "OK. Ask me again and I'll think of something else.")
 
 
 def handle(command: str, said: str, brain) -> Reply | None:

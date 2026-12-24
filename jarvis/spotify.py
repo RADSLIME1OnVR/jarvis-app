@@ -58,6 +58,27 @@ def now_playing() -> str:
         return ""
 
 
+def song_now() -> str:
+    """What is playing in any player, as "Song by Artist". Empty if nothing is."""
+    try:
+        with open_dbus_connection(bus="SESSION") as bus:
+            daemon = DBusAddress("/org/freedesktop/DBus", "org.freedesktop.DBus", "org.freedesktop.DBus")
+            names = bus.send_and_get_reply(new_method_call(daemon, "ListNames"), timeout=2).body[0]
+            for name in sorted((n for n in names if n.startswith("org.mpris.MediaPlayer2.")), key=lambda n: "spotify" not in n):
+                about = DBusAddress("/org/mpris/MediaPlayer2", name, "org.freedesktop.DBus.Properties")
+                answer = bus.send_and_get_reply(new_method_call(about, "GetAll", "s", ("org.mpris.MediaPlayer2.Player",)), timeout=2)
+                if answer.header.message_type is MessageType.error or answer.body[0]["PlaybackStatus"][1] != "Playing":
+                    continue
+                song = answer.body[0]["Metadata"][1]
+                title, artists = (song.get(key, ("", ""))[1] for key in ("xesam:title", "xesam:artist"))
+                if title:
+                    by = ", ".join(a for a in artists if a) if isinstance(artists, list) else artists
+                    return f"{title} by {by}" if by else str(title)
+    except (OSError, KeyError, ValueError, RuntimeError, IndexError):
+        pass
+    return ""
+
+
 def play_all(link: str, seconds: float) -> bool | None:
     """Open a playlist or album. True once a new song plays, None if it only opened, False if Spotify didn't answer.
 
@@ -75,4 +96,4 @@ def play_all(link: str, seconds: float) -> bool | None:
 
 
 if WINDOWS:
-    from .windows.controls import now_playing, play_track as play  # noqa: F811
+    from .windows.controls import now_playing, play_track as play, song_now  # noqa: F811

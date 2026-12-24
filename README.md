@@ -79,6 +79,16 @@ Games and websites:
 - "Jarvis, open Firefox and go to YouTube", or "go to speedrun dot com"
 - "Jarvis, search for creeper farm designs" searches the web in your browser
 
+Talk to him the way you talk (none of this needs the brain):
+
+- "Crank it up", "it's too loud", "mute", "skip this one", "play that again", "turn the music off"
+- "Hop on Discord", "fire up Steam", "quit Discord", or only "Terraria"
+- "What song is this?", "what time is it?", "say that again"
+- "New tab", "close this tab", "bring back that tab", "refresh the page", "go back", "undo that", "copy this", "save the file", "zoom in"
+- "Pause the music and close Discord": several short requests in one sentence
+- "Close everything" asks you first
+- With the brain, a hint is enough: "I can't hear the game", "this screen is burning my eyes"
+
 Going on from the last command:
 
 - "Jarvis, open YouTube", then "Jarvis, search for castle builds". For three minutes, a search goes to the site or app you just opened (YouTube, Twitch, Reddit, Spotify, Steam and others). Say "search the web for" if you don't want that.
@@ -148,6 +158,7 @@ Experimental (new, may still change; each has a switch on the Experimental page)
 - Clocks: "what time is it in Tokyo?", "start a stopwatch", "stop the stopwatch"
 - Study: "quiz me on my history notes" asks five questions from a document in Downloads, Documents or Desktop, or from your library, and checks your answers. It needs the brain, and he can make mistakes.
 - YouTube: "learn what I like from my YouTube" (or "from my YouTube history", or "my subscriptions"). He opens the page in your browser, scrolls through it, reads the titles and tells you what he thinks you are into. Only if you say yes does he remember it, on the Memory page. It takes half a minute or more, needs the brain, and works best if you are signed in to YouTube.
+- "What should I watch?" picks something he learned from your YouTube, and brings it up there if you say yes.
 - Breaks: pick how long you want to play before he suggests one. Off until you choose a time.
 - Screen time: "what's my screen time today?", "how long did I use Discord this week?" Off until you turn it on. He writes down only the names of the apps, on this PC, and deletes them after 30 days.
 

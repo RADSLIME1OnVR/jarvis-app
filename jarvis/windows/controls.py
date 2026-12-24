@@ -91,6 +91,27 @@ def now_playing() -> str:
         return ""
 
 
+async def _any_song() -> str:
+    from winrt.windows.media.control import GlobalSystemMediaTransportControlsSessionManager as Manager
+
+    sessions = sorted((await Manager.request_async()).get_sessions(), key=lambda s: "spotify" not in s.source_app_user_model_id.lower())
+    for session in sessions:
+        if int(session.get_playback_info().playback_status) == PLAYING:
+            song = await session.try_get_media_properties_async()
+            if song.title:
+                return f"{song.title} by {song.artist}" if song.artist else song.title
+    return ""
+
+
+def song_now() -> str:
+    """What is playing in any player, as "Song by Artist". Empty if nothing is."""
+    try:
+        return ask_windows(_any_song())
+    except Exception as error:
+        print(f"I can't see what is playing: {error}", flush=True)
+        return ""
+
+
 def play_track(track: str, seconds: float) -> bool:
     """Spotify opens the song itself from its link."""
     try:
@@ -106,6 +127,15 @@ DESKTOP = {"slotSwitchDesktopNext": ("ctrl", "win", "right"), "slotSwitchDesktop
 def desktop(slot: str, words: str) -> Reply:
     api.press(*DESKTOP[slot])
     return Reply(words, important=False)
+
+
+def close_all() -> int:
+    """Ask every window to close, except his own. An app with unsaved work still asks about it."""
+    count = 0
+    for found in api.windows():
+        if not found.title.startswith("Jarvis") and api.user32.PostMessageW(found.handle, api.WM_CLOSE, 0, 0):
+            count += 1
+    return count
 
 
 def window(action: str, side: str, app, name: str) -> Reply:

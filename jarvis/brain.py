@@ -15,6 +15,7 @@ import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 
+from .casual import ACTIONS, is_hint
 from .apps import CONFIG, App, match_app, nicknames, normalize
 from .commands import COMMAND, is_question
 from . import games, load, sight, web
@@ -96,6 +97,23 @@ TOOLS = [
     },
 ]
 
+CONTROL_TOOL = {
+    "type": "function",
+    "function": {
+        "name": "control_pc",
+        "description": "Change the volume, music, a window or the screen's brightness, close an app, or take a screenshot. "
+        "Also when the user only hints at it, such as not hearing the game or the screen hurting their eyes.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": [*ACTIONS, "close_app"]},
+                "app": {"type": "string", "description": "Only for close_app: the app's name"},
+            },
+            "required": ["action"],
+        },
+    },
+}
+
 LOOKING_TOOLS = [
     {
         "type": "function",
@@ -165,7 +183,7 @@ ASKED_TO_TYPE = re.compile(
     re.IGNORECASE,
 )
 MESSAGING = re.compile(r"\b(?:say|tell|send|message|text|dm|reply)\b", re.IGNORECASE)
-CLAIMS = re.compile(r"(?:(?:done|okay|ok|sure|alright)[,.!] )?(?:i(?:'ve| have) (?:just )?(?:opened|typed|sent|started|launched)|opening|launching)\b", re.IGNORECASE)
+CLAIMS = re.compile(r"(?:(?:done|okay|ok|sure|alright|certainly|of course|very well)(?:, sir)?[,.!] )?(?:i(?:'ve| have) (?:just )?(?:opened|typed|sent|started|launched)|i (?:will|shall|am going to) (?:now )?(?:pause|mute|turn|lower|raise|close|skip|stop)|i(?:'m| am) (?:now )?(?:pausing|muting|turning|lowering|raising|closing|skipping)|opening|launching)\b", re.IGNORECASE)
 SENTENCE_END = re.compile(r"([.!?…]+[\"'”’)]*)(?=\s)")
 NOT_THE_END = re.compile(r"(?:\b(?:mr|mrs|ms|dr|st|vs|etc|jr|sr|no|e\.g|i\.e|approx|[a-z])|^\s*\d+|\n\s*\d+)\.$", re.IGNORECASE)  # "Dr.", "J.", or the number of a list
 NEW_TEXT = re.compile(r"\b(?:translat|proofread|rewrit|rephras|reword|shorten|simplif|fix|correct)", re.IGNORECASE)
@@ -368,6 +386,7 @@ class Brain:
         self.unread: list[str] = []  # what the user said since he last learned something
         self.learning: threading.Timer | None = None
         self.gaming = False
+        self.do_action: Callable[[str], str] = lambda phrase: ""  # does one of ACTIONS and says what happened
         self.waking: threading.Thread | None = None
         self.last_used = 0.0
 
@@ -583,7 +602,7 @@ class Brain:
             for t in LOOKING_TOOLS
             if (self.can_see if t["function"]["name"] == "look_at_screen" else self.online)
         ]
-        return [*TOOLS, *extra]
+        return [*TOOLS, CONTROL_TOOL, *extra]
 
     def _look_up(self, name: str, arguments: dict, text: str) -> str:
         try:
@@ -664,7 +683,8 @@ class Brain:
         # "I want to finish my homework" is an answer if he just asked something, not a request.
         answering = self.asked and not COMMAND.match(text)
         curious = False
-        if WANTS_ACTION.search(text) and not answering:
+        hint = not look and is_hint(text)
+        if (hint or WANTS_ACTION.search(text)) and not answering:
             reminder = ACT
         else:
             curious = not look and self._curious(text)
@@ -675,7 +695,7 @@ class Brain:
             before += f"(The user is playing {game} right now.)\n"
         now = question | {"content": f"{before}{question['content']}\n({reminder})"}
         messages = [self._rules(apps, aliases), *OPENER, *self.history, now]
-        if look or (self.can_see and LOOK.search(text)):
+        if look or (self.can_see and not hint and LOOK.search(text)):
             answer = {"tool_calls": [{"function": {"name": "look_at_screen"}}]}
         elif self.online and self.city and is_question(text) and WEATHER.search(text) and not ELSEWHERE.search(text):
             answer = {"tool_calls": [{"function": {"name": "get_weather", "arguments": {}}}]}
@@ -765,6 +785,16 @@ class Brain:
                 typing.append((str(arguments["text"]), arguments.get("press_enter") is True))
 
         replies, important = [], bool(wanted)
+        for tool in answer.get("tool_calls") or []:
+            asked = tool.get("function", {}).get("arguments") or {}
+            if tool.get("function", {}).get("name") != "control_pc":
+                continue
+            phrase, app = ACTIONS.get(str(asked.get("action")), ""), normalize(str(asked.get("app") or ""))
+            if asked.get("action") == "close_app":
+                # Closing the wrong one could lose something, so the user has to have named it.
+                found = match_app(app, apps, aliases) if app and set(app.split()) & set(normalize(text).split()) else None
+                phrase = f"close {app}" if found else ""
+            replies.append((self.do_action(phrase) if phrase else "") or "I'm not sure what you want me to do. Can you say it another way?")
         for tool in answer.get("tool_calls") or []:
             asked = tool.get("function", {}).get("arguments") or {}
             if tool.get("function", {}).get("name") == "search_in" and asked.get("query"):
