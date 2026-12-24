@@ -69,6 +69,12 @@ class Name:
 
 
 NAMES = {"tenna": Name("Tenna", r"t[ae]nn?(?:a|ah|er|or)|henna"), "ultron": Name("Ultron", r"(?:[uaoe]l)tr(?:[aeo][nm]|ine?)|ultra n|hai?l ?tron")}
+# His name as the last word. The transcriber knows the words before it by then, so more spellings can be trusted.
+LAST_NAME = {
+    "jarvis": r"(?:j|ch|g|dj)[aeu]r?[vb][aei]s|tr?[ae]r?[vb][aeiu]s|d[aeu]r[vb]is|jorgis|jarvus|jorvis",
+    "tenna": r"t[ae]n{1,2}(?:a|ah|er|or)|henna|antenna|ten a",
+    "ultron": r"\w{0,3}[uaoe]l ?t(?:er|r)[aeo]?r?[aeo][nm]|ultra ?r?on",
+}
 SPEECH_THRESHOLD = 0.5
 PRE_ROLL = 1.0  # keep audio from just before detection, so the first word isn't cut off
 CHECK_SILENCE = 0.4  # first pause: act now if the command is already complete
@@ -79,6 +85,8 @@ PC_CONTEXT = 2.5  # seconds of the PC's own sound to look for his name in
 PC_AFTER = 0.24  # and how long after the microphone heard it, so the whole name is in there
 BEFORE_NAME = 12.0  # seconds of sound to keep in memory, for "open Discord, Jarvis"
 SAME_BREATH = 0.8  # a longer pause than this, and what came before belongs to something else
+SENTENCE_OVER = 0.64  # this much quiet after a sentence, and he looks whether it ended with his name
+LONGEST_REQUEST = 9.0  # seconds of talking; anything longer is a conversation
 MIN_SPEECH = 0.4  # shorter than this is only the tail of "Jarvis"
 
 THREADS = max(1, min(4, (os.cpu_count() or 2) // 2))
@@ -166,6 +174,8 @@ class Microphone:
 
 class Ears:
     check: Callable[[np.ndarray], str] | None = None  # writes down what was said without expecting his name
+    every_sentence = True  # whether to look for his name at the end of each sentence, which takes a little of the processor
+    spoke = pause = trailing = 0.0  # seconds of talking in this sentence, and of quiet after it
     name_last = True  # whether the request may come before his name
     patience = 0.0  # seconds to wait for the next words, if it isn't the usual time
     asked = False  # whether his last answer was a question, which takes a moment to think about
@@ -223,6 +233,27 @@ class Ears:
         self.called = name.called
         return fix_verb(text[: name.anywhere.search(text).start()] + "Jarvis" + text[found.end() :])
 
+    def _sentence(self, frame: np.ndarray, transcribe: Callable[[np.ndarray], str]) -> str:
+        """The request, if a sentence just ended with his name. The wake word model often misses it there.
+
+        What was said is only looked at here. Nothing is printed, saved or answered unless it was a request to him.
+        """
+        if not self.name_last or not (self.every_sentence or self.spoke):
+            return ""
+        if self.vad.predict(frame, frame_size=640) >= SPEECH_THRESHOLD:
+            self.spoke, self.pause = self.spoke + FRAME_SECONDS, 0.0
+            return ""
+        self.pause += FRAME_SECONDS
+        if not self.spoke or self.pause < SENTENCE_OVER:
+            return ""
+        spoke, self.spoke = self.spoke, 0.0
+        if not STARTED_TALKING <= spoke <= LONGEST_REQUEST:
+            return ""
+        text = self._said_first(list(self.before), transcribe)
+        if text and self._said_by_pc(self.pc_sound(spoke + 2), transcribe):
+            return ""
+        return text
+
     def _said_first(self, sound: list[np.ndarray], transcribe: Callable[[np.ndarray], str]) -> str:
         """Turn "open Discord, Jarvis" around, or "" if nobody said that."""
         self.vad.reset_states()
@@ -235,15 +266,15 @@ class Ears:
                 pause, talked = 0, True
             else:
                 pause += 1
-        text = transcribe(np.concatenate(sound[max(0, start - 4) :]))
+        if not talked:
+            return ""
+        text = transcribe(np.concatenate(sound[max(0, start - 6) :]))
         name = NAMES.get(self.theme)
-        found = [*NAME.finditer(text), *(name.anywhere.finditer(text) if name else ())]
-        if not found:
+        spelled = "|".join(LAST_NAME[n] for n in ("jarvis", *([self.theme] if name else [])))
+        last = re.search(rf"\b(?P<name>{spelled})(?P<after>\W*(?:please|thanks|thank you)?\W*)$", text, re.IGNORECASE)
+        if not last or not (request := request_before(text[: last.start()], last["after"])):
             return ""
-        last = max(found, key=lambda f: f.start())
-        if not (request := request_before(text[: last.start()], text[last.end() :])):
-            return ""
-        self.called = "" if NAME.fullmatch(last[0]) or not name else name.called
+        self.called = "" if re.fullmatch(LAST_NAME["jarvis"], last["name"], re.IGNORECASE) or not name else name.called
         return fix_verb(f"Jarvis, {request}")
 
     def commands(
@@ -265,6 +296,7 @@ class Ears:
             self.before.append(frame)
             if self.saying():
                 self.before.clear()  # his own words are no request
+                self.spoke = 0.0
             if reply_later and not self.saying():
                 reply_later = False
                 text = self._reply(frames, on_wake, transcribe, is_complete)
@@ -276,6 +308,17 @@ class Ears:
                 if quiet > QUIET_AFTER:
                     skipped.append(frame)
                     continue  # costs almost nothing
+                if text := self._sentence(frame, transcribe):
+                    on_wake()
+                    while text is not None:
+                        self.keep_listening = False
+                        yield text
+                        reply_later = self.keep_listening and bool(self.saying())
+                        text = self._reply(frames, on_wake, transcribe, is_complete) if self.keep_listening and not reply_later else None
+                    recent.clear()
+                    self.before.clear()
+                    self.wake.reset()
+                    continue
                 while skipped:  # the wake word model misses "Jarvis" without the moments before it
                     self.wake.predict(skipped.popleft())
                 score = self._score(frame)
@@ -285,6 +328,7 @@ class Ears:
                 if text is None:  # keep listening as if nothing happened; "Jarvis" may be starting just now
                     recent.extend(self.heard)
                     self.before.extend(self.heard[-self.new_frames :] if self.new_frames else [])
+                    self.spoke, self.pause = max(self.spoke, STARTED_TALKING), self.trailing  # it may still end with his name
                     continue
                 reply_later = False
             while text is not None:
@@ -360,9 +404,11 @@ class Ears:
                 if score < SURE_THRESHOLD:
                     first = (self.check or transcribe)(np.concatenate(heard))
                     if not self._named(first) and not (score >= SOUNDS_LIKE_THRESHOLD and (SOUNDS_LIKE.match(first) or like_jarvis(first, 0.6))):
+                        self.trailing = silence
                         self.heard, self.new_frames = heard, len(heard) - already
                         return None
                 if from_pc and self._said_by_pc(from_pc, transcribe):
+                    self.trailing = silence
                     self.heard, self.new_frames = heard, len(heard) - already
                     return None
                 sure = True

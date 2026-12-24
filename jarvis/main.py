@@ -447,6 +447,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         current, automatic = mode, False
         state.tell(gaming=mode is GAMING)
         ears.wake_threshold = mode.wake_threshold
+        ears.every_sentence = mode is not GAMING
         if brain:
             brain.follow(mode)
             if mode is GAMING:

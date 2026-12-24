@@ -38,7 +38,7 @@ PAGES: dict[str, list[Setting]] = {
         Setting("robotic", "Robot effect", "Every voice has its own amount until you move this.", "slider", 0.5),
         Setting("speak", "When he talks", kind="choice", usual="sometimes", choices=(("sometimes", "When there is something to tell"), ("always", "Always, also after typing"), ("never", "Never"))),
         Setting("conversation", "Keep listening after an answer", "So you can reply without saying his name."),
-        Setting("name_last", "Let me say his name last", "\"Open Discord, Jarvis\" works too. He keeps the last 12 seconds of sound in memory for this, and never saves them."),
+        Setting("name_last", "Let me say his name last", "\"Open Discord, Jarvis\" works too. For this he checks every sentence for his name, only on this PC, and saves none of them. In games, say his name first."),
         Setting("words", "Unusual names he should recognize", "Put commas between them.", "list", ()),
     ],
     "Personality": [

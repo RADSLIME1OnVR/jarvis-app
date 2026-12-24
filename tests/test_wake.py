@@ -132,3 +132,35 @@ def test_his_name_may_come_last(monkeypatch, pause, last, done):
     frames = iter(frame(0, 10) + frame(1000, 20) + frame(0, pause) + frame(2000, 6) + frame(0, 70))
     heard = [t for t in made.commands(frames, lambda: None, transcribe, lambda text: False) if "open" in t]
     assert heard == done
+
+
+@pytest.mark.parametrize(
+    ("theme", "said", "every", "done"),
+    [
+        ("tenna", "Open Discord tenor.", True, ["Jarvis, Open Discord"]),
+        ("ultron", "Open Discord, ultra on.", True, ["Jarvis, Open Discord"]),
+        ("jarvis", "Open Discord, Jervis.", True, ["Jarvis, Open Discord"]),
+        ("jarvis", "Open Discord, Tenna.", True, []),  # another theme's name
+        ("jarvis", "I talked to Jarvis.", True, []),
+        ("jarvis", "Open the door for me.", True, []),
+        ("jarvis", "Open Discord, Jarvis.", False, []),  # gaming mode, and nothing sounded like his name
+    ],
+)
+def test_his_name_last_when_the_wake_model_misses_it(monkeypatch, theme, said, every, done):
+    from jarvis import listen
+
+    made, _, _ = hearing(monkeypatch, "", "")
+    made.theme, made.every_sentence = theme, every
+    made.wake = type("Wake", (), {"predict": lambda self, f: {"hey_jarvis_v0.1": 0.0, "tenna": 0.0}, "reset": lambda self: None})()
+    frame = lambda loud, n: [np.full(listen.FRAME, loud, np.int16)] * n  # noqa: E731
+    frames = iter(frame(0, 10) + frame(1000, 20) + frame(0, 60))
+    assert list(made.commands(frames, lambda: None, lambda audio: said, lambda text: False)) == done
+
+
+def test_a_long_story_is_not_written_down(monkeypatch):
+    from jarvis import listen
+
+    made, _, _ = hearing(monkeypatch, "", "")
+    made.wake = type("Wake", (), {"predict": lambda self, f: {"hey_jarvis_v0.1": 0.0, "tenna": 0.0}, "reset": lambda self: None})()
+    frames = [np.full(listen.FRAME, 1000, np.int16)] * 200 + [np.zeros(listen.FRAME, np.int16)] * 30
+    assert not list(made.commands(iter(frames), lambda: None, lambda audio: pytest.fail("not this"), lambda text: False))
