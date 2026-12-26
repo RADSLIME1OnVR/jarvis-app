@@ -34,6 +34,7 @@ WAKE_CONTEXT = 2.5  # how much sound the wake word model looks back on
 QUIET_AFTER = 2.0  # stop checking for the wake word after this much quiet
 SURE_THRESHOLD = 0.7
 CONFIRM_AFTER = 1.2
+NAME_WITHIN = 2.0  # seconds from the start of a reply in which his name still counts as the beginning
 NAME = re.compile(r"\b(?:j|ch|g|dj)[aeu]r?[vb][aei]s\b", re.IGNORECASE)  # also "Jervis", "Charvis", "Javis"
 # What the transcriber sometimes makes of "Jarvis". These are other names too, so only at the start, only when the wake word
 # model heard something like "Jarvis" as well, and not in "Travis is coming over".
@@ -210,6 +211,7 @@ class Ears:
         )
         self.wake_threshold = WAKE_THRESHOLD
         self.theme = ""  # some themes have a name that wakes him too
+        self.woken = False  # whether the last command began with being called, and wasn't only a reply
         self.called = ""  # that name, if the last command began with it
         self.heard: list[np.ndarray] = []
         self.keep_listening = False  # set this after an answer to let the user simply reply
@@ -248,7 +250,7 @@ class Ears:
 
     def as_jarvis(self, text: str, woken: bool = True) -> str:
         """The command as if it began with "Jarvis", which is the only name the rest of the program knows."""
-        self.called, name = "", NAMES.get(self.theme)
+        self.called, name, self.woken = "", NAMES.get(self.theme), woken
         if woken and not NAME.search(text):
             text = SOUNDS_LIKE.sub(r"\1Jarvis", text)
             if not NAME.search(text) and not (name and name.first.match(text)):
@@ -427,6 +429,10 @@ class Ears:
         """The words of the command, or None if nobody said "Jarvis" after all."""
         woken = not speech  # and not simply replying
         earlier = list(self.before) if woken and self.name_last else []
+        named = 1.0 if woken else 0.0  # how much a reply sounded like it began with his name, which may be written down as something else
+        if not woken:
+            self.wake.reset()
+            named = max(map(self._score, heard), default=0.0)
         already = len(heard)
         self.vad.reset_states()
         silence = total = self.doubt = 0.0
@@ -440,6 +446,8 @@ class Ears:
             if not sure:  # the score often peaks just after the word
                 score = max(score, self._score(frame))
             total += FRAME_SECONDS
+            if not woken and total < NAME_WITHIN:
+                named = max(named, self._score(frame))
             loudest = max(loudest, np.abs(frame.astype(np.int32)).mean())
             if self._talks(frame, silence < END_SILENCE, loudest):
                 speech += FRAME_SECONDS
@@ -465,7 +473,7 @@ class Ears:
                 on_wake()
             # Even after very little speech, because "Jarvis, clip" is a whole command.
             if sure and silence >= check_after and text is None:
-                text = self.as_jarvis(transcribe(np.concatenate(heard)), woken)
+                text = self.as_jarvis(transcribe(np.concatenate(heard)), named >= SURE_THRESHOLD)
                 if is_complete(text):
                     return text
             said_more = bool(text and re.search(r"\w", re.split(NAME, text)[-1]))
@@ -476,7 +484,7 @@ class Ears:
             patience = end_after + (THINKING if text and said_more and UNFINISHED.search(text) else 0.0) if speech >= MIN_SPEECH or said_more else START_TIMEOUT
             if silence >= patience or total >= MAX_COMMAND:
                 break
-        return self.as_jarvis(transcribe(np.concatenate(heard)), woken) if text is None else text
+        return self.as_jarvis(transcribe(np.concatenate(heard)), named >= SURE_THRESHOLD) if text is None else text
 
 
 class Transcriber:

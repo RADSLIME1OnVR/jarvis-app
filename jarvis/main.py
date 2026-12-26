@@ -12,14 +12,14 @@ from dataclasses import replace
 from pathlib import Path
 
 from .apps import CONFIG, App, normalize, edit_config, find_apps, load_aliases, load_config, open_app, read_config, set_setting, still_commented
-from .commands import GO_TO, HELLO, OPEN, WAKE, Reply, find_named, greeting, handle, is_brain_check, is_clip, is_complete, is_goodbye, is_question, is_shut_down, needs_brain, play_request, search_request, start, strip_wake_word, text_to_type, to_analyze
+from .commands import GO_TO, HELLO, OPEN, WAKE, YOURSELF, Reply, find_named, greeting, handle, is_brain_check, is_clip, is_complete, is_goodbye, is_question, is_shut_down, needs_brain, says_his_name, play_request, search_request, start, strip_wake_word, text_to_type, to_analyze
 from .folders import handle_folder
 from .controls import control
 from .discord import is_where_question, where
 from .documents import handle_documents
 from .games import watch
 from .gamefiles import handle_game_files, press
-from .hearing import FIXED, names_here, repair, without_fillers
+from .hearing import FIXED, names_here, repair, with_his_name, without_fillers, without_the_rest
 from .history import note, note_error, recent
 from .memory import Memory, handle_memory, is_memory_question
 from . import ask, briefing, captures, careful, casual, chat, clipboard, clips, clocks, diagnostics, dictation, documents, downloads, endings, experimental, feed, filming, focusing, followup, hands, library, live, notes, notices, party, plugins, routines, screen, screentime, seasons, sessions, sight, state, tasks, timers, workspaces
@@ -659,6 +659,11 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
                 return other
         return text
 
+    def clear(text: str) -> bool:
+        """Whether this is a whole command beyond doubt."""
+        apps, aliases, command = installed(), load_aliases(), strip_wake_word(text)
+        return bool(command) and bool(YOURSELF.match(command) or command in FIXED or control(command, apps, aliases) or OPEN.match(command) and is_complete(text, apps, aliases, exact=True))
+
     def nothing_said(text: str) -> bool:
         """Whether this is only a scrap like "It's", without his name and without a question that it could answer."""
         return not WAKE.match(text) and not ask.is_waiting() and not notes.is_waiting() and not party.is_on() and bool(SCRAP.match(text))
@@ -690,6 +695,8 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         apps, aliases = installed(), load_aliases()
         if routines.is_making(text):
             return False
+        if ears.woken and YOURSELF.match(strip_wake_word(with_his_name(text, clear))):
+            return True
         if routines.find_routine(text):
             return True
         if normalize(strip_wake_word(text)) in FIXED:
@@ -746,7 +753,9 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
             if nothing_said(text):
                 ears.keep_listening = True  # the user is still thinking, or somebody else talked
                 continue
-            text = hear_again(without_fillers(text))
+            if ears.woken:
+                text = with_his_name(text, clear)
+            text = hear_again(without_the_rest(without_fillers(text), clear, makes_sense))
             if (fixed := careful.correction(text, makes_sense)) and not party.is_on():
                 if notes.is_about(normalize(fixed[1])):  # the wrong one is in there already
                     notes.handle("delete my last note", "")
@@ -835,6 +844,9 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
                 speak(hello, True)
             if microphone:
                 microphone.forget()
+            continue
+        if is_shut_down(text) and not typed and not says_his_name(text):  # maybe somebody in a video, while he waits for a reply
+            say("If you want me to turn off, say my name with it.")
             continue
         if is_shut_down(text):
             farewell = f"{personality.farewell}, {user_name()}." if user_name() else f"{personality.farewell}."

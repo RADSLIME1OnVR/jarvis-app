@@ -3,7 +3,7 @@
 import pytest
 
 from jarvis import ask, brain, careful, experimental, feed, finder, hearing, lists
-from jarvis.commands import strip_wake_word
+from jarvis.commands import is_shut_down, says_his_name, strip_wake_word
 from jarvis.listen import Ears
 from jarvis.main import SCRAP
 
@@ -85,3 +85,28 @@ def test_yes_but_not_that_one():
     assert ask.is_answer("yes but not the tennis") and not ask.is_answer("open steam")
     ask.answer("yes but not the tennis")()
     assert kept == ["I like castle builds on YouTube"] and not ask.is_waiting()
+
+
+def clear(text):
+    return strip_wake_word(text) in ("open steam", "gaming mode") or is_shut_down(text)
+
+
+@pytest.mark.parametrize("text, meant", [
+    ("Hey draw the sword, kill yourself. Who is that?", "Jarvis, kill yourself."),
+    ("Hey, jar of this, open Steam. What a goal!", "Jarvis, open Steam."),
+    ("Hey Jarvis. Gaming mode. What a goal!", "Hey Jarvis. Gaming mode."),
+    ("Hey Jarvis, open Steam. And then gaming mode.", "Hey Jarvis, open Steam. And then gaming mode."),
+    ("Hey Jarvis, how tall is it? I forgot.", "Hey Jarvis, how tall is it? I forgot."),
+    ("Hey draw the sword. What a goal!", "Hey draw the sword. What a goal!"),
+])  # fmt: skip
+def test_other_talk_around_a_command(text, meant):
+    knows = lambda t: "gaming mode" in t  # noqa: E731
+    assert hearing.without_the_rest(hearing.with_his_name(text, clear), clear, knows) == meant
+
+
+def test_turning_him_off():
+    for text in ("Jarvis, kill yourself does he know", "Hey Jarvis, shut down now", "Jarvis, just turn yourself off please"):
+        assert is_shut_down(text) and says_his_name(text)
+    for text in ("Jarvis, shut down the computer", "Jarvis, turn off the lights", "Jarvis, how do I kill yourself in that game", "Jarvis, kill yourself is a mean thing to say"):
+        assert not is_shut_down(text)
+    assert not says_his_name("kill yourself") and not says_his_name("He told Jarvis to kill yourself")

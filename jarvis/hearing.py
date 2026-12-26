@@ -172,6 +172,33 @@ def like_jarvis(text: str, alike: float) -> str | None:
     return None
 
 
+def with_his_name(text: str, clear: Callable[[str], bool]) -> str:
+    """For when he was called for sure, but his name was written down as other words: "Hey draw the sword, open Steam".
+
+    clear tells whether something is a command beyond doubt. Without one, the text stays.
+    """
+    if WAKE.match(text):
+        return text
+    starts = [m.start() for m in re.finditer(r"[\w']+", text)][1:6]
+    for start in starts:
+        if clear(f"Jarvis, {text[start:]}") or clear(f"Jarvis, {SENTENCES.split(text[start:])[0]}"):
+            return f"Jarvis, {text[start:]}"
+    return text
+
+
+SENTENCES = re.compile(r"(?<=[.!?])\s+")
+
+
+def without_the_rest(text: str, clear: Callable[[str], bool], understood: Callable[[str], bool]) -> str:
+    """Only the command, if somebody or a video went on talking after it: "Jarvis, open Steam. Did he really say that?"."""
+    parts = SENTENCES.split(text.strip())
+    if len(parts) > 1 and not strip_wake_word(parts[0]):  # "Jarvis. Open Steam."
+        parts[:2] = [f"{parts[0]} {parts[1]}"]
+    if len(parts) < 2 or not clear(parts[0]) or any(understood(f"Jarvis, {part}") for part in parts[1:]):
+        return text
+    return parts[0]
+
+
 def repair(text: str, understood: Callable[[str], bool]) -> str:
     """The command that this must have been, such as "deafen me" for "deaf and mead". Anything that makes sense stays."""
     command = strip_wake_word(text)

@@ -85,8 +85,10 @@ def greeting(name: str, hour: int | None = None) -> str:
 
 
 SHUT_DOWN = re.compile(
-    r"^(?:please )?(?:kill yourself|(?:shut|turn|power|switch) (?:yourself )?(?:down|off)|go to sleep|exit|quit|close yourself)$"
+    r"^(?:please |now |just |can you |could you )*(?:kill yourself|(?:shut|turn|power|switch) (?:yourself )?(?:down|off)(?: yourself)?|go to sleep|exit|quit|close yourself)(?: (?:now|please|bro|man|dude|then|already))*$"
 )
+# These can only be about him, so they count no matter what else is said after them.
+YOURSELF = re.compile(r"^(?:please |now |just |can you |could you )*(?:(?:kill|close) yourself|(?:shut|turn|power|switch) (?:yourself (?:down|off)|(?:down|off) yourself))\b(?! (?:is|was|isn t|in|by|with|from|if|when|at|after|before)\b)")
 
 
 # One short word is easily misheard, so this also takes what the speech model tends to write instead.
@@ -114,7 +116,13 @@ def is_brain_check(text: str) -> bool:
 
 def is_shut_down(text: str) -> bool:
     """A request to close Jarvis itself, never the PC."""
-    return bool(SHUT_DOWN.match(strip_wake_word(text)))
+    command = strip_wake_word(text)
+    return bool(SHUT_DOWN.match(command) or YOURSELF.match(command))
+
+
+def says_his_name(text: str) -> bool:
+    """Whether it begins with his name, and not somewhere in the middle."""
+    return bool(re.match(r"\W*(?:(?:hey|hi|okay|ok|yo|so|um|uh|now|please)\W+)*(?:jarvis|jervis|charvis|javis)\b", text, re.IGNORECASE))
 
 
 def is_goodbye(text: str) -> bool:

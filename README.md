@@ -211,7 +211,7 @@ Several steps in one sentence:
 
 Before Jarvis sends a message in a chat it went to, it checks that the window title names that chat. If not, it types the message but leaves sending to you.
 
-"Jarvis, shut down" closes Jarvis (not your PC). "Jarvis, kill yourself" does the same.
+"Jarvis, shut down" closes Jarvis (not your PC). "Jarvis, kill yourself" does the same. It works even if somebody goes on talking after it. Without his name it does nothing, so a video can't turn him off.
 
 Jarvis can also type into the window you are using (KDE Plasma 6.8 or newer):
 
