@@ -84,3 +84,17 @@ def test_how_often_he_pops_up(monkeypatch, setting, shown):
 def test_the_picture_next_to_the_clock():
     on, muted = tray.properties({}), tray.properties({"muted": True})
     assert len(on["IconPixmap"][1][0][2]) == tray.SIZE**2 * 4 and on["IconPixmap"] != muted["IconPixmap"] and muted["ToolTip"][1][3] == "Muted"
+
+
+def test_the_tray_during_a_voice_check(monkeypatch, tmp_path):
+    from jarvis import mute
+
+    monkeypatch.setattr(mute, "LESSON", tmp_path / "lesson")
+    monkeypatch.setattr(mute, "alive", lambda pid: pid == 7)
+    assert not mute.lesson()
+    mute.LESSON.write_text("8")  # that check ended without tidying up
+    assert not mute.lesson()
+    mute.LESSON.write_text("7")
+    assert mute.lesson()
+    during = tray.properties({"lesson": True})
+    assert during["ToolTip"][1][3] == "Learning your voice" and during["IconPixmap"] == tray.properties({})["IconPixmap"]

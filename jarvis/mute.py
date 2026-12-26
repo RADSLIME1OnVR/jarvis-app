@@ -15,6 +15,7 @@ else:
 
 RUNNING = RUNTIME / "jarvis.pid"
 WANTED_MODE = RUNNING.with_name("jarvis.mode")
+LESSON = RUNNING.with_name("jarvis.lesson")  # the number of the program that the user reads sentences to right now
 LOCK = RUNNING.with_name("jarvis.lock")
 _lock = None  # open for as long as this Jarvis runs
 
@@ -67,6 +68,14 @@ def _send(number: int) -> bool:
 
 def press_mute() -> str:
     return "Done." if _send(signal.SIGUSR1) else "Jarvis isn't running."
+
+
+def lesson() -> bool:
+    """Whether the user reads sentences to teach him his voice right now."""
+    try:
+        return alive(int(LESSON.read_text()))
+    except (OSError, ValueError):
+        return False
 
 
 def stop_running() -> bool:

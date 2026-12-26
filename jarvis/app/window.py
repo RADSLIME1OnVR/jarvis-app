@@ -600,7 +600,7 @@ class Bridge(QObject):
     def endReading(self) -> None:
         self._reading_is(step="")
         if self._reader:
-            self._reader.closeWriteChannel()  # he stops, and unmutes himself
+            self._reader.closeWriteChannel()  # the check stops, and he listens again
 
     @Slot()
     def forgetVoice(self) -> None:
@@ -608,7 +608,7 @@ class Bridge(QObject):
         self._reading_is(step="")
 
     def leave(self) -> None:
-        """The window closes. Without this he would stay muted."""
+        """The window closes. This ends the check, so he listens again right away."""
         if self._reader:
             self._reader.closeWriteChannel()
             self._reader.waitForFinished(5000)

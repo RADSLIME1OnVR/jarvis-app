@@ -6,6 +6,7 @@ makes of his name.
 
 import difflib
 import json
+import os
 import re
 import sys
 import threading
@@ -217,8 +218,9 @@ def check() -> None:
         if microphone:
             microphone.end()
 
-    now = state.read()
-    muted_him = bool(now and not now.get("muted")) and mute.press_mute() == "Done."  # or he'd do what the sentences say
+    mute.LESSON.write_text(str(os.getpid()))
+    if (now := state.read()) and not now.get("muted"):
+        mute.press_mute()  # he sits this out until the file is gone, or he'd do what the sentences say
     stopped, microphone = threading.Event(), None
     try:
         tell("wait", "Getting ready...")
@@ -254,5 +256,4 @@ def check() -> None:
         if not stopped.is_set():
             tell("problem", error)
     finally:
-        if muted_him and (now := state.read()) and now.get("muted"):
-            mute.press_mute()
+        mute.LESSON.unlink(missing_ok=True)

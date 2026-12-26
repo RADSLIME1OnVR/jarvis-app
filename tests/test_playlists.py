@@ -66,12 +66,13 @@ def test_plays_through_a_whole_sentence(mine, monkeypatch):
     mine["gym"] = GYM
     opened = []
     monkeypatch.setattr(main, "installed", lambda: [App("Spotify", Path("spotify"))])
-    monkeypatch.setattr(search, "open_app", lambda app: opened.append(app.name))
+    monkeypatch.setattr(search, "open_app", lambda app: opened.append("on the screen"))
+    monkeypatch.setattr(search, "get_spotify", lambda app: opened.append(app.name))
     for started, words in ((True, "Playing gym."), (None, "didn't start"), (False, "didn't answer")):
         monkeypatch.setattr(spotify, "play_all", lambda link, seconds, s=started: opened.append(link) or s)
         for said in ("Jarvis, play my gym playlist", "Jarvis, open Spotify and play my gym playlist"):
             assert words in main.respond(said, None).text
-    assert opened == ["Spotify", GYM] * 6
+    assert opened == ["Spotify", GYM] * 2 + ["Spotify", GYM, "on the screen"] * 2 + ["Spotify", GYM] * 2  # only if the user has to press play
     assert "I don't have your sleep playlist" in main.respond("Jarvis, play my sleep playlist", None).text
 
 
@@ -89,3 +90,25 @@ def test_only_says_playing_when_a_new_song_plays(monkeypatch):
 
 def test_reads_links_of_every_kind():
     assert to_link(f"https://open.spotify.com/album/{ID}") == f"spotify:album:{ID}" and to_link("spotify") is None
+
+
+@pytest.mark.parametrize("running, wanted, done", [(True, False, ["away 8"]), (False, False, ["away 25", "launch"]), (True, True, ["on the screen"])])
+def test_spotify_stays_off_the_screen(monkeypatch, running, wanted, done):
+    did = []
+    monkeypatch.setattr(search, "load_config", lambda: {"extras": {"show_spotify": wanted}})
+    monkeypatch.setattr(spotify, "running", lambda: running)
+    monkeypatch.setattr(search, "keep_away", lambda name, program, seconds=8: did.append(f"away {seconds:.0f}"))
+    monkeypatch.setattr(search, "launch", lambda app: did.append("launch"))
+    monkeypatch.setattr(search, "open_app", lambda app: did.append("on the screen"))
+    search.get_spotify(App("Spotify", Path("spotify")))
+    assert did == done
+
+
+def test_play_some_music(monkeypatch):
+    shown = []
+    monkeypatch.setattr(search, "get_spotify", lambda app: None)
+    monkeypatch.setattr(search, "open_app", lambda app: shown.append(app.name))
+    monkeypatch.setattr(spotify, "go_on", lambda seconds: True)
+    assert search.play_last(App("Spotify", Path("spotify"))) == "Playing." and not shown
+    monkeypatch.setattr(spotify, "go_on", lambda seconds: False)
+    assert "Tell me what to play" in search.play_last(App("Spotify", Path("spotify"))) and shown

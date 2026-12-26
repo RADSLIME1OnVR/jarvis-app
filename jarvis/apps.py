@@ -208,6 +208,7 @@ STARTER_CONFIG = GUIDE + """
 [extras]
 # focus_closes = ["discord", "steam", "epic games"]   # what "Jarvis, focus for 30 minutes" closes; [] for nothing
 # hands = false            # don't let him click buttons and fill in boxes in your apps
+# show_spotify = true      # bring Spotify to the front when he plays something; "open Spotify" always does
 # library = ["~/Documents/Notes"]   # folders he may search when you ask what your notes say
 # plugins = true           # use the Python files in the plugins folder next to this file; they can do anything you can
 

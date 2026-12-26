@@ -28,6 +28,31 @@ def find(name: str, kind: str = "track") -> str | None:
     return None
 
 
+def running() -> bool:
+    """Whether the app is there and answers, also without a window."""
+    try:
+        with open_dbus_connection(bus="SESSION") as bus:
+            answer = bus.send_and_get_reply(new_method_call(PROPERTIES, "Get", "ss", ("org.mpris.MediaPlayer2.Player", "PlaybackStatus")), timeout=2)
+            return answer.header.message_type is not MessageType.error
+    except (OSError, KeyError, ValueError, RuntimeError):
+        return False
+
+
+def go_on(seconds: float) -> bool:
+    """Play what was on last, waiting for the app to start up. False if it stays quiet."""
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if now_playing():
+            return True
+        try:
+            with open_dbus_connection(bus="SESSION") as bus:
+                bus.send_and_get_reply(new_method_call(PLAYER, "Play"), timeout=2)
+        except (OSError, KeyError, ValueError, RuntimeError):
+            return False
+        time.sleep(1)
+    return False
+
+
 def play(link: str, seconds: float) -> bool:
     """Ask the running Spotify app to play this link, waiting for it to start up if needed."""
     deadline = time.monotonic() + seconds
@@ -96,4 +121,4 @@ def play_all(link: str, seconds: float) -> bool | None:
 
 
 if WINDOWS:
-    from .windows.controls import now_playing, play_track as play, song_now  # noqa: F811
+    from .windows.controls import now_playing, play_last as go_on, play_track as play, running, song_now  # noqa: F811

@@ -176,14 +176,17 @@ def _close_all() -> Reply:
     return Reply(f"Closed {count} window{'' if count == 1 else 's'}. An app with unsaved work may still ask you about it." if count else "Nothing was open.")
 
 
-def play_music(open_app: Callable[[str], str]) -> Reply:
+def play_music(start_spotify: Callable[[], str]) -> Reply:
     from .controls import media
 
     reply = media("Play", "Playing.")
-    return Reply(open_app("spotify")) if reply.text == "Nothing is playing." else reply
+    if reply.text != "Nothing is playing.":
+        return reply
+    answer = start_spotify()
+    return Reply(answer, important=answer != "Playing.")  # the music says enough
 
 
-def handle_casual(command: str, open_app: Callable[[str], str]) -> Reply | None:
+def handle_casual(command: str, start_spotify: Callable[[], str]) -> Reply | None:
     now = time.localtime()
     if TIME.match(command):
         from datetime import datetime
@@ -201,7 +204,7 @@ def handle_casual(command: str, open_app: Callable[[str], str]) -> Reply | None:
 
         return media("Previous", "From the top.")
     if MUSIC.match(command):
-        return play_music(open_app)
+        return play_music(start_spotify)
     if ALL_APPS.match(command):
         return ask.first("Should I close every window?", _close_all, "OK, everything stays open.")
     for pattern, shortcut, words in SHORTCUTS:

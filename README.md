@@ -78,6 +78,7 @@ Search and play:
 - "Jarvis, search for the Zorchard group chat on Discord" jumps to that chat
 - "Jarvis, open Spotify and play Just Monika by Random Encounters"
 - "Jarvis, play my gym playlist". He can't look inside your Spotify account, so save each playlist once: in Spotify, click its three dots, Share, Copy link, and say "Jarvis, save this playlist as gym". The Routines page of the app lists them.
+- Music starts without Spotify coming onto your screen, also when it was closed. "Open Spotify" still shows it. If you want to see it every time: "Show Spotify when he plays something" on the Routines page.
 - "Jarvis, play the playlist lofi beats" or "play the album Meteora" finds a public one
 - In other apps, Jarvis presses Ctrl+F and types the words
 

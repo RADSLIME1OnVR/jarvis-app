@@ -112,6 +112,21 @@ def song_now() -> str:
         return ""
 
 
+def running() -> bool:
+    return any(w.program == "spotify" for w in api.windows())
+
+
+def play_last(seconds: float) -> bool:
+    """Play what was on last, waiting for the app to start up. False if it stays quiet."""
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if now_playing():
+            return True
+        media("Play", "")
+        time.sleep(1)
+    return False
+
+
 def play_track(track: str, seconds: float) -> bool:
     """Spotify opens the song itself from its link."""
     try:

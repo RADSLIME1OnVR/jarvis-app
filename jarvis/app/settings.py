@@ -72,6 +72,7 @@ PAGES: dict[str, list[Setting]] = {
         Setting("keep_loaded", "Keep the brain ready for", "Longer means faster answers, but it holds on to memory.", "choice", KEEP_LOADED, (("1m", "1 minute"), ("5m", "5 minutes"), ("10m", "10 minutes"), ("30m", "30 minutes"))),
     ],
     "Routines": [
+        Setting("show_spotify", "Show Spotify when he plays something", "Off: the music starts, and Spotify stays out of your way. \"Open Spotify\" still shows it.", usual=False),
         Setting("hands", "Let him click and fill in boxes", "For \"click Save\" or \"type castle in the search box\". He asks before anything that sends, pays, deletes or agrees, and never fills in passwords."),
         Setting("focus_closes", "Apps to close in focus mode", "For \"focus for 30 minutes\". Put commas between them. Leave it empty to close nothing. Epic is also Heroic on Linux.", "list", CLOSES),
         Setting("plugins", "Use my own plugins", "Small Python programs that add commands. They can do anything on your PC that you can, so only use ones you wrote or trust.", usual=False),

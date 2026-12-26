@@ -27,10 +27,10 @@ from .pc import WINDOWS
 from .playlists import handle_playlists
 from .playtime import handle_playtime
 from .modes import GAMING, MODES, NORMAL, Mode, requested_mode
-from .mute import only_one, press_mute, switch_running, take_requests
+from .mute import lesson, only_one, press_mute, switch_running, take_requests
 from .personality import Personality, add_quip, requested_personality
 from .process import use_small_cores
-from .search import go_to_chat, in_chat, open_ready, open_site, search, site_address, web_search_site
+from .search import go_to_chat, in_chat, open_ready, open_site, play_last, search, site_address, web_search_site
 from .steps import Hands, run_steps, split_steps
 from .themes import THEMES, as_called, become, current as current_theme, in_theme, remember_personality, usual_personality
 from .typing import CannotType, press_shortcut, type_text
@@ -194,7 +194,11 @@ def _respond(text: str, brain, searcher: Callable[..., str | None]) -> Reply:
         app, _ = find_named(name, apps, aliases)
         return start(app, False, open_app, name) if app else f"I couldn't find an app called {name}."
 
-    if reply := casual.handle_casual(strip_wake_word(text), go):
+    def music() -> str:
+        app, _ = find_named("spotify", apps, aliases)
+        return play_last(app) if app and normalize(app.name) == "spotify" else go("spotify")
+
+    if reply := casual.handle_casual(strip_wake_word(text), music):
         return reply
 
     def close(name: str) -> bool:
@@ -264,7 +268,7 @@ def _respond(text: str, brain, searcher: Callable[..., str | None]) -> Reply:
 
     def do_action(phrase: str) -> str:
         if phrase == "resume":
-            return casual.play_music(go).text
+            return casual.play_music(music).text
         action = control(phrase, apps, aliases)
         return action().text if action else ""
 
@@ -527,7 +531,22 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         say(f"I loaded your new settings. Personality: {personality.name}.", matters=DONE)
         print(config_hints(), end="", flush=True)
 
+    def sit_out() -> None:
+        """Hear nothing while the user reads sentences to teach him his voice, or he'd do what they say. This isn't muting, so he says nothing."""
+        microphone.toggle_mute()
+        state.tell(lesson=True)
+        while lesson():
+            time.sleep(0.2)
+        microphone.toggle_mute()
+        state.tell(lesson=False)
+
     def toggle_mute() -> None:
+        if state.now().get("lesson"):
+            return
+        if lesson() and not microphone.muted:
+            state.tell(lesson=True)
+            threading.Thread(target=sit_out, daemon=True).start()
+            return
         microphone.toggle_mute()
         state.tell(muted=microphone.muted)
         say("You are muted. Press the key again when you want me." if microphone.muted else "I'm listening again.", matters=ALERT)

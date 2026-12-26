@@ -6,8 +6,8 @@ import time
 import urllib.parse
 
 from . import playlists, spotify
-from .apps import App, launch, match_app, normalize, open_app
-from .focus import Watcher, active_title, switch_to
+from .apps import App, launch, load_config, match_app, normalize, open_app
+from .focus import Watcher, active_title, keep_away, switch_to
 from .pc import WINDOWS
 from .process import open_path
 from .typing import find_text
@@ -156,17 +156,41 @@ def _search_app(app: App, query: str) -> str:
     return f"Searching {app.name} for {query}."
 
 
+STARTING = 25.0  # seconds that Spotify takes at most to get its window up
+
+
+def get_spotify(app: App) -> None:
+    """Have it running, for playing something. It stays off the screen, unless the user wants to see it."""
+    if load_config().get("extras", {}).get("show_spotify") is True:
+        open_app(app)
+    elif spotify.running():
+        keep_away(app.path.stem, app.wm_class)
+    else:
+        keep_away(app.path.stem, app.wm_class, STARTING)
+        launch(app)
+
+
+def play_last(app: App) -> str:
+    """ "Play some music" while nothing is on."""
+    get_spotify(app)
+    if spotify.go_on(WINDOW_TIMEOUT):
+        return "Playing."
+    open_app(app)
+    return "I opened Spotify, but nothing was on that I could go on with. Tell me what to play."
+
+
 def _play_all(app: App, wanted: playlists.Wanted) -> str | None:
     link = wanted.link or spotify.find(wanted.name, wanted.kind)
     if link is None:
         return None  # Spotify's own search is the next best thing
+    get_spotify(app)
     if link.startswith("spotify:track:"):
-        open_app(app)
         return f"Playing {wanted.name}." if spotify.play(link, WINDOW_TIMEOUT) else None
-    open_app(app)
     started = spotify.play_all(link, WINDOW_TIMEOUT)
     if started is False:
         return "Spotify didn't answer, so I couldn't play that."
+    if not started:
+        open_app(app)  # he has to press play there
     return f"Playing {wanted.name}." if started else f"I opened {wanted.name} in Spotify, but it didn't start by itself. Press play there."
 
 
@@ -176,7 +200,7 @@ def _play_song(app: App, song: str) -> str | None:
     track = spotify.find(song)
     if track is None:
         return None
-    open_app(app)
+    get_spotify(app)
     return f"Playing {song}." if spotify.play(track, WINDOW_TIMEOUT) else None
 
 

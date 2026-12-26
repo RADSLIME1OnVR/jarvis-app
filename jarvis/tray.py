@@ -21,7 +21,7 @@ PICTURES = Path(__file__).parent / "app" / "tray.gz"  # two pictures of SIZE x S
 
 
 def words(now: dict) -> str:
-    return "Muted" if now.get("muted") else "Watching your screen" if now.get("watching") else "Listening, in gaming mode" if now.get("gaming") else "Listening"
+    return "Learning your voice" if now.get("lesson") else "Muted" if now.get("muted") else "Watching your screen" if now.get("watching") else "Listening, in gaming mode" if now.get("gaming") else "Listening"
 
 
 def properties(now: dict) -> dict[str, tuple[str, object]]:

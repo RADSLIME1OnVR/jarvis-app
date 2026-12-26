@@ -109,8 +109,9 @@ def test_opens_spotify_if_nothing_is_playing(did, monkeypatch):
     from jarvis import controls
 
     monkeypatch.setattr(controls, "media", lambda *_: Reply("Nothing is playing."))
-    main.respond("I want to listen to some music", None)
-    assert did == ["open Spotify"]
+    monkeypatch.setattr(main, "play_last", lambda app: did.append(f"play in {app.name}") or "Playing.")
+    assert not main.respond("I want to listen to some music", None).important
+    assert did == ["play in Spotify"]
 
 
 def test_every_action_is_a_real_command():

@@ -31,6 +31,8 @@ class Watcher:
     """
 
     def __init__(self, app_id: str, wm_class: str = "", new: bool = False) -> None:
+        global _away
+        _away += 1
         self.app_id, self.program = app_id, wm_class
         open_now = [w for w in api.windows() if matches(w, app_id, wm_class)]
         self.known = {w.handle for w in open_now}
@@ -59,6 +61,33 @@ class Watcher:
 
     def __exit__(self, *_: object) -> None:
         pass
+
+
+_away = 0  # goes up when something else should happen with the windows
+
+
+def keep_away(app_id: str, wm_class: str = "", seconds: float = 8) -> None:
+    """For this many seconds, the app doesn't get in front of what the user is doing. If he is using it right now, it stays."""
+    global _away
+    _away += 1
+    mine, before = _away, api.active()
+    if before and matches(before, app_id, wm_class):
+        return
+    open_now = {w.handle: bool(api.user32.IsIconic(w.handle)) for w in api.windows() if matches(w, app_id, wm_class)}
+
+    def watch() -> None:
+        end, left = time.monotonic() + seconds, 4
+        while time.monotonic() < end and left and mine == _away:
+            front = api.active()
+            if front and matches(front, app_id, wm_class):
+                left -= 1
+                if open_now.get(front.handle, True):
+                    api.user32.ShowWindow(front.handle, api.SW_MINIMIZE)
+                if before:
+                    api.bring_to_front(before.handle)
+            time.sleep(0.1)
+
+    threading.Thread(target=watch, daemon=True).start()
 
 
 def switch_to(app_id: str, wm_class: str = "", new: bool = False) -> bool:

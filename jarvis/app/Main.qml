@@ -81,11 +81,11 @@ ApplicationWindow {
             Rectangle {
                 id: lamp
                 x: 14; y: 18; width: 10; height: 10; radius: look.tenna ? 0 : 5
-                color: doing.starting ? "#f0b429" : !doing.running ? look.dim : doing.muted ? "#e5534b" : "#4cc38a"
+                color: doing.starting ? "#f0b429" : !doing.running ? look.dim : doing.lesson ? look.accent : doing.muted ? "#e5534b" : "#4cc38a"
             }
             Text {
                 anchors { left: lamp.right; leftMargin: 9; right: turn.left; verticalCenter: lamp.verticalCenter }
-                text: doing.starting ? "Waking up" : !doing.running ? "Off" : doing.muted ? "Muted" : doing.watching ? "Watching your screen" : doing.gaming ? "Gaming mode" : "Listening"
+                text: doing.starting ? "Waking up" : !doing.running ? "Off" : doing.lesson ? "Learning..." : doing.muted ? "Muted" : doing.watching ? "Watching your screen" : doing.gaming ? "Gaming mode" : "Listening"
                 color: look.text; font.pixelSize: 14; elide: Text.ElideRight
             }
             Toggle {
@@ -101,7 +101,7 @@ ApplicationWindow {
             }
             AbstractButton {
                 id: mute
-                enabled: !!doing.running
+                enabled: !!doing.running && !doing.lesson
                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 8 }
                 height: 32; opacity: enabled ? 1 : 0.4
                 onClicked: jarvis.toggleMute()
@@ -291,7 +291,7 @@ ApplicationWindow {
         Label { text: "Teach him your voice"; color: look.accent; font { family: look.title; pixelSize: look.middle } }
         Label {
             visible: now.step === ""
-            text: "Read 12 short sentences out loud, the way you normally talk. He tries eight ways of listening and keeps the one that gets you right most often. Do it again when you have a cold or a new microphone. It takes about two minutes, and nothing you say is saved."
+            text: "Read 12 short sentences out loud, the way you normally talk. He tries eight ways of listening and keeps the one that gets you right most often. Do it again when you have a cold or a new microphone. It takes about two minutes, and nothing you say is saved. Meanwhile he doesn't react to his name, so he won't really open Steam when you read it."
         }
         Label { visible: now.step === "" && jarvis.voiceKnown !== ""; color: look.dim; font.pixelSize: 13; text: jarvis.voiceKnown }
         Label { visible: now.step === "say" || now.step === "got"; color: look.dim; font.pixelSize: 13; text: "Sentence " + now.number + " of " + now.of + (now.step === "got" ? ". Got it..." : now.again ? ". That sounded like something else, so please read it once more:" : ". Read this out loud:") }
@@ -409,7 +409,7 @@ ApplicationWindow {
                 }
                 Column {
                     x: 24; y: 46; width: parent.width - 48; spacing: 4
-                    Text { text: doing.starting ? "Waking up..." : !doing.running ? window.he + " is off" : doing.muted ? "The microphone is off" : doing.watching ? "Listening, and watching your screen" : doing.gaming ? "Listening, in gaming mode" : "Listening"; color: look.accent; font { family: look.title; pixelSize: look.big } }
+                    Text { text: doing.starting ? "Waking up..." : !doing.running ? window.he + " is off" : doing.lesson ? "Learning your voice" : doing.muted ? "The microphone is off" : doing.watching ? "Listening, and watching your screen" : doing.gaming ? "Listening, in gaming mode" : "Listening"; color: look.accent; font { family: look.title; pixelSize: look.big } }
                     Text {
                         width: parent.width; wrapMode: Text.Wrap; color: look.text; opacity: 0.85; font.pixelSize: 14
                         text: doing.starting ? "The first time, he downloads his speech models, so it can take a few minutes."
