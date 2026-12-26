@@ -206,6 +206,7 @@ ApplicationWindow {
             }
             SetupCard { visible: only.title === "Brain" && Qt.platform.os === "windows" && (jarvis.brain === "" || jarvis.setup.running); Layout.fillWidth: true }
             BrainCard { visible: only.title === "Brain" && !(Qt.platform.os === "windows" && jarvis.brain === ""); Layout.fillWidth: true }
+            VoiceCard { visible: only.title === "Voice"; Layout.fillWidth: true }
             Settings { of: only.title }
             OwnFiles { visible: only.title === "Themes"; Layout.fillWidth: true }
             Table {
@@ -281,6 +282,28 @@ ApplicationWindow {
     }
     FileDialog { id: pickPictures; title: "Pictures for the Tenna theme"; nameFilters: ["Zip files (*.zip)"]; onAccepted: jarvis.usePictures(selectedFile) }
     FileDialog { id: pickSound; title: "Talking sounds for the Tenna theme"; nameFilters: ["Sounds (*.mp3 *.wav *.ogg *.flac *.opus)"]; onAccepted: jarvis.useSounds(selectedFile) }
+
+    // He shows a sentence, the user reads it, and he finds out how to listen best.
+    component VoiceCard: Card {
+        id: teach
+        readonly property var now: jarvis.reading
+        readonly property bool busy: now.step === "wait" || now.step === "say" || now.step === "got"
+        Label { text: "Teach him your voice"; color: look.accent; font { family: look.title; pixelSize: look.middle } }
+        Label {
+            visible: now.step === ""
+            text: "Read 12 short sentences out loud, the way you normally talk. He tries eight ways of listening and keeps the one that gets you right most often. Do it again when you have a cold or a new microphone. It takes about two minutes, and nothing you say is saved."
+        }
+        Label { visible: now.step === "" && jarvis.voiceKnown !== ""; color: look.dim; font.pixelSize: 13; text: jarvis.voiceKnown }
+        Label { visible: now.step === "say" || now.step === "got"; color: look.dim; font.pixelSize: 13; text: "Sentence " + now.number + " of " + now.of + (now.step === "got" ? ". Got it..." : now.again ? ". That sounded like something else, so please read it once more:" : ". Read this out loud:") }
+        Label { visible: now.step === "say" || now.step === "got"; opacity: now.step === "got" ? 0.5 : 1; text: "“" + now.sentence + "”"; font.pixelSize: 22 }
+        Label { visible: now.step === "wait" || now.step === "done" || now.step === "problem"; text: now.text || ""; textFormat: Text.PlainText }
+        Flow {
+            Layout.fillWidth: true; spacing: 8
+            Push { look: window.look; main: true; visible: !teach.busy; text: now.step === "problem" ? "Try again" : now.step === "done" ? "Done" : jarvis.voiceKnown ? "Do it again" : "Start"; onClicked: now.step === "done" ? jarvis.endReading() : jarvis.readToHim() }
+            Push { look: window.look; visible: teach.busy; text: "Stop"; onClicked: jarvis.endReading() }
+            Push { look: window.look; visible: now.step === "" && jarvis.voiceKnown !== ""; text: "Forget it"; onClicked: jarvis.forgetVoice() }
+        }
+    }
 
     component BrainCard: Card {
         Label { text: jarvis.brain ? "The brain is on: " + jarvis.brain : "The brain is off. He can open apps and type, but not answer questions." }
@@ -392,8 +415,8 @@ ApplicationWindow {
                         text: doing.starting ? "The first time, he downloads his speech models, so it can take a few minutes."
                             : jarvis.setup.running ? "He turns on by himself when this is done."
                             : jarvis.needsSetup ? "He needs to be set up once. After that you can just talk to him."
-                            : !doing.running ? "Turn him on, and you can close this window. He keeps listening."
-                            : "Say “" + window.he + ", open Discord”. You can close this window, and he keeps listening."
+                            : !doing.running ? "Turn him on, and close this window. He stays in the background."
+                            : "Say “" + window.he + ", open Discord”. He runs in the background, so close this window whenever you like. It is only for changing him."
                     }
                     Item { width: 1; height: 6 }
                     Push { visible: !doing.running && !jarvis.needsSetup && !jarvis.setup.running; look: window.look; main: true; enabled: !doing.starting; text: "Turn him on"; onClicked: jarvis.start("") }
@@ -447,6 +470,7 @@ ApplicationWindow {
                     Push { required property string modelData; look: window.look; text: modelData; onClicked: window.tell(modelData) }
                 }
                 Push { look: window.look; visible: jarvis.test === ""; text: "Test him"; onClicked: jarvis.startTest() }
+                Push { look: window.look; visible: jarvis.voiceKnown === ""; text: "Teach him my voice"; onClicked: window.page = window.names.indexOf("Voice") }
             }
             Card {
                 visible: jarvis.season !== "" && !jarvis.needsSetup && !jarvis.setup.running
@@ -472,8 +496,8 @@ ApplicationWindow {
             Card {
                 Layout.fillWidth: true
                 RowLayout {
-                    Label { text: "Start listening when I log in" }
-                    Toggle { look: window.look; Layout.preferredWidth: 50; checked: jarvis.startsWithPc; onToggled: jarvis.startWithPc(checked); Accessible.name: "Start listening when I log in" }
+                    Label { text: "Start him with my PC. He runs in the background and comes back by himself if he crashes." }
+                    Toggle { look: window.look; Layout.preferredWidth: 50; checked: jarvis.startsWithPc; onToggled: jarvis.startWithPc(checked); Accessible.name: "Start him with my PC" }
                 }
             }
         }

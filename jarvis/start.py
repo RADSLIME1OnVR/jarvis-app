@@ -38,6 +38,28 @@ def run_part() -> None:
 
         test_sound()
         return
+    if sys.argv[1:2] == ["my-voice"]:
+        from .own_voice import check
+
+        check()
+        return
+    if sys.argv[1:2] in (["on"], ["off"], ["keep"], ["listen"]):
+        from . import background
+
+        if sys.argv[1] == "keep":
+            background.keep()
+            return
+        if sys.argv[1] == "on":
+            background.start()
+            print("Jarvis is on, in the background.")
+            return
+        if sys.argv[1] == "off":
+            print("Jarvis is off." if background.stop() else "Jarvis isn't running.")
+            return
+        if not background.MINE:  # started with the PC, by an entry from before he had a service
+            if not background.adopt():
+                background.keep()
+            return
     if sys.argv[1:2] == ["listen"]:  # the same as no words at all, which open the window when this is an AppImage
         del sys.argv[1]
     if sys.argv[1:2] == ["gaming"]:

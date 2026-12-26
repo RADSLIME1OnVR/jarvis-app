@@ -31,6 +31,7 @@ PAGES: dict[str, list[Setting]] = {
     ],
     "Look": [
         Setting("animated", "Show him on the screen", "The panel that pops up while he listens and answers.", usual=False),
+        Setting("popups", "How often he pops up", "Less: only for answers, questions and problems, and not while he listens or for things like opening an app.", "choice", "less", (("always", "Every time"), ("less", "Less"), ("rarely", "Only questions and alerts"), ("never", "Never"))),
         Setting("place", "Where he appears", kind="choice", usual="bottom", choices=tuple((p, p.capitalize()) for p in PLACES)),
         Setting("season", "Seasonal decorations", "On his screen, on the home page and in his mood. They follow the calendar, or pick one that stays.", "choice", "automatic", (("automatic", "Follow the calendar"), *((n, s.title) for n, s in SEASONS.items()), ("off", "Off"))),
         Setting("animated_in_games", "Show him in games too", "Uses a little of the graphics card.", usual=False),

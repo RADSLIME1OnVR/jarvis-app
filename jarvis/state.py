@@ -38,3 +38,8 @@ def read() -> dict | None:
         return news if mute.alive(int(news["pid"])) else None
     except (OSError, ValueError, KeyError, TypeError):
         return None
+
+
+def now() -> dict:
+    """The latest news in the Jarvis that writes them."""
+    return dict(_now or {})

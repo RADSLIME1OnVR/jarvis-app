@@ -22,7 +22,7 @@ from .gamefiles import handle_game_files, press
 from .hearing import FIXED, names_here, repair, with_his_name, without_fillers, without_the_rest
 from .history import note, note_error, recent
 from .memory import Memory, handle_memory, is_memory_question
-from . import ask, briefing, captures, careful, casual, chat, clipboard, clips, clocks, diagnostics, dictation, documents, downloads, endings, experimental, feed, filming, focusing, followup, hands, library, live, notes, notices, party, plugins, routines, screen, screentime, seasons, sessions, sight, state, tasks, timers, workspaces
+from . import ask, background, briefing, captures, careful, casual, chat, clipboard, clips, clocks, diagnostics, dictation, documents, downloads, endings, experimental, feed, filming, focusing, followup, hands, library, live, notes, notices, party, plugins, routines, screen, screentime, seasons, sessions, sight, state, tasks, timers, tray, workspaces
 from .pc import WINDOWS
 from .playlists import handle_playlists
 from .playtime import handle_playtime
@@ -41,11 +41,32 @@ panel = screen.Screen(lambda problem: print(problem, flush=True))
 sight.out_of_the_way = panel.aside
 
 
-def say(message: str, private: bool = False) -> None:
+DONE, ANSWER, ALERT = 0, 1, 2  # how much a message matters: something he did, something to read, something to react to
+POPUPS = {"always": DONE, "less": ANSWER, "rarely": ALERT, "never": ALERT + 1}  # the least that still pops up
+_readable = True  # whether the last message was on the screen
+
+
+def pops_up(matters: int) -> bool:
+    return matters >= POPUPS.get(str(load_config().get("screen", {}).get("popups", "less")), ANSWER)
+
+
+def matter_of(asked: str, reply: Reply) -> int:
+    """A command that simply worked needs no pop-up. A question, an answer or a problem does."""
+    if reply.text.rstrip().endswith("?") or ask.is_waiting():
+        return ALERT
+    return ANSWER if reply.chat or reply.private or is_question(asked) or TROUBLE.search(reply.text) else DONE
+
+
+def say(message: str, private: bool = False, matters: int = ANSWER) -> None:
+    global _readable
     print("(An answer about a text of yours, which I don't write down.)" if private else message, flush=True)
     chat.add("him", message)
     state.tell(mode="done", reply=message)
     if chat.quiet():  # it was typed in the window, which shows the answer
+        return
+    shown = pops_up(matters)
+    _readable = shown or matters == DONE  # nobody misses a text such as "Opening Discord"
+    if not shown:
         return
     if panel.answer(message):
         return
@@ -102,6 +123,7 @@ def respond(text: str, brain, browser: bool = True) -> Reply:
 step_by_step: Callable[[str], Reply] | None = None  # how a running Jarvis does one step of a plan, modes included
 
 SCRAP = re.compile(r"^\W*(?:it|it's|its|the|and|so|but|a|an|i|i'm|um+|uh+|er+m*|hm+|that|that's|this|he|she|they|we|you|to|of|in|is|was|then|like)\W*$", re.IGNORECASE)  # nothing anybody means as a request
+TROUBLE = re.compile(r"\b(?:couldn't|can't|cannot|didn't|don't|need|wrong|mistake|failed|problem|missing)\b", re.IGNORECASE)
 OPEN_CONFIG = re.compile(
     r"(?:please )?(?:open|show|edit|change)(?: me)?(?: up)? (?:(?:(?:the|my|your|jarvis'?s?|tenna'?s?|ultron'?s?) )?config(?:uration)?(?: file)?|(?:your|jarvis'?s?|tenna'?s?|ultron'?s?) settings(?: file)?)(?: please)?[.!?]*",
     re.IGNORECASE,
@@ -295,6 +317,13 @@ def load_brain():
 LOUD = 600  # any voice reaches this, of 32768. A microphone that is off, or the wrong one, doesn't.
 
 
+def with_a_beat(frames):
+    """Every bit of sound that is listened to shows that he isn't stuck."""
+    for frame in frames:
+        background.beat()
+        yield frame
+
+
 def telling_when_loud(frames):
     """The same frames. The window's test wants to know whether the microphone hears anything."""
     import numpy as np
@@ -405,12 +434,12 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
 
     def readable() -> bool:
         """Whether answers show on the Tenna screen with its talking sounds."""
-        return panel.on() and panel.theme == "tenna" and load_config().get("screen", {}).get("blips") is not False
+        return _readable and panel.on() and panel.theme == "tenna" and load_config().get("screen", {}).get("blips") is not False
 
     speak = Speaker(*sound, readable)
     transcriber = Transcriber(settings["words"])
     threading.Thread(target=lambda: transcriber.expect(names_here(installed())), daemon=True).start()  # Windows takes a while to list its apps
-    ears.check = transcriber.without_hints
+    ears.check, ears.aside = transcriber.without_hints, transcriber.aside
     print(f'Ready. Say "Hey Jarvis, open {EXAMPLE}". Press Ctrl+C to stop.', flush=True)
     print(f"Personality: {personality.name}. Settings: {CONFIG}", flush=True)
     saved = config_saved()
@@ -418,8 +447,8 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
     brain = load_brain()
     if brain:
         brain.told = say
-    microphone = None if recording else Microphone()
-    frames = telling_when_loud(microphone) if microphone else wav_frames(recording)
+    microphone = None if recording else Microphone(patient=background.MINE)
+    frames = with_a_beat(telling_when_loud(microphone)) if microphone else wav_frames(recording)
 
     if microphone and WINDOWS:
         from .listen import RATE
@@ -495,13 +524,13 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         show_panel()
         if microphone:
             notices.start()
-        say(f"I loaded your new settings. Personality: {personality.name}.")
+        say(f"I loaded your new settings. Personality: {personality.name}.", matters=DONE)
         print(config_hints(), end="", flush=True)
 
     def toggle_mute() -> None:
         microphone.toggle_mute()
         state.tell(muted=microphone.muted)
-        say("You are muted. Press the key again when you want me." if microphone.muted else "I'm listening again.")
+        say("You are muted. Press the key again when you want me." if microphone.muted else "I'm listening again.", matters=ALERT)
 
     def set_mode(mode: Mode) -> None:
         nonlocal current, automatic
@@ -575,7 +604,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
             timers.bell.ring(settings["volume"], {"timer": 3, "reminder": 1}.get(kind, 20))
         except OSError as error:  # without a sound the words still come
             note_error("ringing", error)
-        say(words)
+        say(words, matters=ALERT)
         end = time.monotonic() + (32 if kind == "alarm" else 6)
         while timers.bell.ringing() and time.monotonic() < end:
             time.sleep(0.1)
@@ -583,7 +612,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
             speak(words, True)
 
     def speak_up(words: str) -> None:
-        say(words)
+        say(words, matters=ALERT)
         speak(words, True)
 
     downloads.tell = feed.tell = notices.tell = live.tell = speak_up
@@ -596,10 +625,10 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         if game and current is NORMAL:
             set_mode(GAMING)
             automatic = True
-            say(f"{game} is running, so I'm in gaming mode.")
+            say(f"{game} is running, so I'm in gaming mode.", matters=DONE)
         elif not game and automatic:
             set_mode(NORMAL)
-            say("Game over. I'm back in normal mode.")
+            say("Game over. I'm back in normal mode.", matters=DONE)
 
     if microphone:
         take_requests(toggle_mute, switch)
@@ -612,6 +641,8 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
             microphone.nudge()
 
         chat.watch(typed_something)
+        background.watch_myself(lambda: microphone.muted)
+        tray.show(toggle_mute)
         state.tell(ready=True, gaming=current is GAMING)
         watch(game_changed, game_closed)
         timers.watch(time_is_up)
@@ -650,8 +681,12 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         )  # fmt: skip
 
     def hear_again(text: str) -> str:
-        """The text with learned corrections, and in the sick voice mode maybe what a second try made of it."""
+        """The text with learned corrections. Unless it's a command beyond doubt, he listens more closely."""
         text = careful.fix(text)
+        if current.talkative and not clear(text):
+            surer = careful.fix(ears.as_jarvis(transcriber.surer(), ears.woken))
+            if bool(WAKE.match(surer)) == bool(WAKE.match(text)) and re.search(r"\w", strip_wake_word(surer)):
+                text = surer
         short = len(text.split()) <= 9 and not is_question(text)
         if (careful.is_on() or short) and WAKE.match(text) and not makes_sense(text) and not notes.is_waiting():
             other = careful.fix(ears.as_jarvis(transcriber.again()))
@@ -730,7 +765,8 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         timers.bell.stop()
         print("Listening...", flush=True)
         state.tell(mode="listening", heard="")
-        panel.listening()
+        if pops_up(DONE):
+            panel.listening()
 
     for text in ears.commands(frames, on_wake, transcriber.text, is_done):
         typed = ears.was_typed
@@ -768,7 +804,8 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         chat.add("you", said)
         state.tell(mode="thinking", heard=said, reply="")
         if not typed:
-            panel.heard(said)
+            if pops_up(DONE):
+                panel.heard(said)
         said_to_him = strip_wake_word(text) or normalize(text)
         if not ask.is_answer(said_to_him) and not tasks.SHOW.match(said_to_him):
             ask.forget()  # a "yes" to something else must never shut down the PC
@@ -787,7 +824,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
             problem = show_panel()
             change_voice()
             hello = THEMES[theme].hello
-            say(problem or hello + ("" if panel.on() else " You'll see my new look when you leave gaming mode."))
+            say(problem or hello + ("" if panel.on() else " You'll see my new look when you leave gaming mode."), matters=ALERT)
             if current.talkative and not problem:
                 speak(hello, True)
             if microphone:
@@ -816,7 +853,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
             change_character()
             problem = show_panel()
             hello = problem or ("Here is my screen." if panel.on() else "My screen will come up when you leave gaming mode." if wanted_panel else "I turned my screen off.")
-            say(hello)
+            say(hello, matters=ALERT)
             if current.talkative or problem:
                 speak(hello, bool(problem))
             if microphone:
@@ -864,7 +901,8 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
             early.append(words)
             state.tell(mode="writing", reply=" ".join(early))
             if not typed:
-                panel.part(" ".join(early))
+                if pops_up(ANSWER):
+                    panel.part(" ".join(early))
                 speak.more(words)
 
         if brain:
@@ -884,7 +922,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         if settings.get("history") is not False:
             note(text, "(about a text of yours)" if reply.private else reply.text)
         clipboard.last_answer = reply.text
-        say(f"{reply.text} {ending}".strip(), reply.private)
+        say(f"{reply.text} {ending}".strip(), reply.private, matter_of(text, reply))
         print(f"({time.monotonic() - started:.1f} seconds to answer)", flush=True)
         if brain and (slow := brain.why_slow()):
             print(slow, flush=True)

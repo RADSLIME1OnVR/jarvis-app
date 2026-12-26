@@ -16,7 +16,7 @@ from PySide6.QtCore import Property, QObject, QProcess, QProcessEnvironment, QTi
 from PySide6.QtGui import QDesktopServices, QGuiApplication, QIcon
 from PySide6.QtQml import QQmlApplicationEngine
 
-from .. import backup, blips, chat, history, mute, odd, plugins, routines, seasons, state
+from .. import backup, background, blips, chat, history, mute, odd, own_voice, plugins, routines, seasons, state
 from ..apps import CONFIG, edit_config, load_config, set_setting
 from ..brain import SAVED, saved_model
 from ..memory import ChatMemory, Memory
@@ -29,7 +29,6 @@ from ..update import undo_possible, version
 from . import places, settings
 
 HERE = Path(__file__).parent
-OUTPUT = history.LOG.with_name("output.log")  # what the terminal would show
 ASKED = DATA_HOME / "jarvis" / "asked"  # there once the user was asked how he should act
 TABLES = ("game_commands", "aliases", "playlists", "routines", "when_playing")
 TERMINALS = (["kitty"], ["konsole", "-e"], ["alacritty", "-e"], ["foot"], ["xterm", "-e"])
@@ -43,6 +42,7 @@ class Bridge(QObject):
     answered = Signal(str, str, arguments=["command", "answer"])  # for a typed command
     setupNews = Signal()
     testNews = Signal()
+    readingNews = Signal()
     updated = Signal(bool, str, arguments=["worked", "text"])
 
     def __init__(self) -> None:
@@ -50,7 +50,9 @@ class Bridge(QObject):
         self._news: dict = {}
         self._known: tuple = ()
         self._memory, self._chat = Memory(), ChatMemory()
-        self._starting: subprocess.Popen | None = None
+        self._starting = False
+        self._keeper: subprocess.Popen | None = None  # what looks after him, where systemd doesn't
+        self._asked, self._coming = 0.0, False
         self._jobs: set[QProcess] = set()
         self._brain_check = ""
         self._checks: list[dict] = []
@@ -61,6 +63,8 @@ class Bridge(QObject):
         self._setup = {"running": False, "part": 0.0, "text": "", "problem": "", "pc": ""}
         self._start_again = self._test_next = False
         self._test, self._test_began, self._spoke = "", 0.0, False
+        self._reading: dict = {"step": ""}
+        self._reader: QProcess | None = None
         self._timer = QTimer(self, interval=250)
         self._timer.timeout.connect(self._look)
         self._timer.start()
@@ -76,23 +80,32 @@ class Bridge(QObject):
         now["running"] = bool(now)
         if self._starting:
             if now.get("ready"):
-                self._starting = None
-            elif self._starting.poll() is not None:
-                self._starting = None
+                self._starting = False
+            elif not self._is_coming():
+                self._starting = False
                 self.said.emit(self._last_words())
+        elif not now["running"] and self._is_coming():  # with the PC, or again after a crash
+            self._starting = True
         if self._start_again and not now["running"] and not self._starting:
             self._start_again = False
             QTimer.singleShot(0, self.start)
-        now["starting"] = self._starting is not None
+        now["starting"] = self._starting
         self._go_on_testing(now)
         if now != self._news:
             self._news = now
             self.news.emit()
 
+    def _is_coming(self) -> bool:
+        if self._keeper:
+            return self._keeper.poll() is None
+        if time.monotonic() - self._asked > 2:  # asking starts a program
+            self._asked, self._coming = time.monotonic(), background.coming()
+        return self._coming
+
     @staticmethod
     def _last_words() -> str:
         try:
-            lines = [line for line in OUTPUT.read_text(errors="replace").splitlines() if line.strip()]
+            lines = [line for line in background.OUTPUT.read_text(errors="replace").splitlines() if line.strip()]
         except OSError:
             lines = []
         return lines[-1] if lines else "Jarvis stopped before he was ready."
@@ -107,22 +120,21 @@ class Bridge(QObject):
         self._timer.start() if visible else self._timer.stop()
 
     @Slot(str)
-    def start(self, mode: str = "") -> None:
+    def start(self, _: str = "") -> None:
         if self._news.get("running") or self._starting:
             return
-        OUTPUT.parent.mkdir(parents=True, exist_ok=True)
-        with OUTPUT.open("w") as output:
-            OUTPUT.chmod(0o600)
-            self._starting = subprocess.Popen(
-                places.command("listen", *([mode] if mode else [])),
-                stdin=subprocess.DEVNULL, stdout=output, stderr=output, start_new_session=True, env=places.environment(), cwd=Path.home(),
-            )  # fmt: skip
+        first = not background.KNOWN.exists()
+        if not self._try(lambda: setattr(self, "_keeper", background.start())):
+            return
+        self._starting, self._asked, self._coming = True, time.monotonic(), True
+        if first:
+            self.said.emit("He runs in the background now, also after a restart of your PC. You can change that on the Home page.")
         self._look()
 
     @Slot()
     def stop(self) -> None:
-        if not mute.stop_running() and self._starting:
-            self._starting.terminate()
+        background.stop()
+        self._asked, self._coming = time.monotonic(), False
 
     @Slot()
     def toggleMute(self) -> None:
@@ -134,7 +146,7 @@ class Bridge(QObject):
 
     # ---- running another part of the program without freezing the window
 
-    def _run(self, words: list[str], done, each_line=None) -> None:
+    def _run(self, words: list[str], done, each_line=None) -> QProcess:
         job = QProcess(self)
         surroundings = QProcessEnvironment()
         for name, value in (places.environment() | {"GIT_TERMINAL_PROMPT": "0"}).items():
@@ -160,6 +172,7 @@ class Bridge(QObject):
         job.errorOccurred.connect(lambda error: finished() if error == QProcess.ProcessError.FailedToStart else None)
         program, *rest = places.command(*words)
         job.start(program, rest)
+        return job
 
     @Slot(str)
     def command(self, text: str) -> None:
@@ -228,10 +241,10 @@ class Bridge(QObject):
         if WINDOWS:
             from ..windows.places import start_again
 
-            start_again(["listen"] if was_on else None, ["app"])
+            start_again(["on"] if was_on else None, ["app"])
             QGuiApplication.quit()
             return
-        words = " ".join(f"'{w}'" for w in places.command("listen"))
+        words = " ".join(f"'{w}'" for w in places.command("on"))
         window = " ".join(f"'{w}'" for w in places.command("app"))
         subprocess.Popen(
             ["sh", "-c", f"sleep 1.5; {f'{words} >/dev/null 2>&1 &' if was_on else ''} exec {window}"],
@@ -542,6 +555,64 @@ class Bridge(QObject):
         self._test_is("sound")
         self._run(["test-sound"], done)
 
+    # ---- reading a few sentences, so he learns the user's voice
+
+    @Property("QVariantMap", notify=readingNews)
+    def reading(self) -> dict:
+        """The step: "", "wait", "say" with a sentence, "got" while he thinks about it, "done" or "problem"."""
+        return self._reading
+
+    @Property(str, notify=readingNews)
+    def voiceKnown(self) -> str:
+        """What the last check found, or "" before the first one."""
+        found = own_voice.known()
+        return f"He learned your voice on {found['when']}: {found['right']} of {found['of']} sentences completely right." if {"when", "right", "of"} <= found.keys() else ""
+
+    @Slot()
+    def readToHim(self) -> None:
+        if self._reader:
+            return
+
+        def line(text: str) -> None:
+            kind, *rest = text.split("\t")
+            if kind == "say" and len(rest) >= 3:
+                self._reading_is(step="say", number=int(rest[0]), of=int(rest[1]), sentence=rest[2], again=rest[3:] == ["again"])
+            elif kind == "got":
+                self._reading_is(step="got")
+            elif kind in ("wait", "done", "problem") and rest:
+                self._reading_is(step=kind, text=rest[0])
+
+        def done(worked: bool, rest: str) -> None:
+            self._reader = None
+            for text in rest.splitlines():
+                line(text)
+            if self._reading["step"] not in ("", "done", "problem"):
+                self._reading_is(step="problem", text=(rest.splitlines() or ["The check stopped early. Try it once more."])[-1])
+
+        self._reading_is(step="wait", text="Getting ready...")
+        self._reader = self._run(["my-voice"], done, line)
+
+    def _reading_is(self, **news: object) -> None:
+        self._reading = {**self._reading, **news}
+        self.readingNews.emit()
+
+    @Slot()
+    def endReading(self) -> None:
+        self._reading_is(step="")
+        if self._reader:
+            self._reader.closeWriteChannel()  # he stops, and unmutes himself
+
+    @Slot()
+    def forgetVoice(self) -> None:
+        own_voice.forget()
+        self._reading_is(step="")
+
+    def leave(self) -> None:
+        """The window closes. Without this he would stay muted."""
+        if self._reader:
+            self._reader.closeWriteChannel()
+            self._reader.waitForFinished(5000)
+
     @Slot(bool)
     def heardIt(self, yes: bool) -> None:
         self._test_is("done" if yes else "silent")
@@ -631,11 +702,11 @@ class Bridge(QObject):
 
     @Property(bool, notify=changed)
     def startsWithPc(self) -> bool:
-        return places.starts_with_pc()
+        return background.starts_with_pc()
 
     @Slot(bool)
     def startWithPc(self, wanted: bool) -> None:
-        self._try(lambda: places.start_with_pc(wanted))
+        self._try(lambda: background.start_with_pc(wanted))
 
     # ---- are all of his parts working?
 
@@ -701,5 +772,6 @@ def run() -> int:
     if not engine.rootObjects():
         return 1
     code = app.exec()
+    bridge.leave()
     del engine  # before the bridge that it still talks to
     return code

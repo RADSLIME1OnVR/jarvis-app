@@ -13,14 +13,20 @@ chmod +x ~/Downloads/Jarvis-x86_64.AppImage
 
 Click **Add** on the home page to put him in the app menu. That copies the app to `~/Applications`, so the download can go. In a terminal, `jarvis` then starts the app's version too.
 
-- **Turn on** makes him listen. Close the window whenever you like, because he keeps listening. Open it again to turn him off.
+- **Turn on** makes him listen. Close the window whenever you like, because he keeps listening. Open it again to change him or turn him off.
 - Every setting is in the window, so nobody has to open the config file. If you want to anyway, click **Config file...** at the bottom left, or say "Jarvis, open your config". Changes work from your next command.
 - **Updates** gets the newest version. It downloads it from this project's public page, so it needs no Git and no account. Your settings stay, and there is a button to go back.
-- **Start listening when I log in** is on the home page.
+- **Start him with my PC** is on the home page.
 
 Settings, memory and downloaded voices are the same ones the terminal version uses. To open the window from a copy made with git, run `jarvis app`.
 
 To build the AppImage yourself: `packaging/build.sh <empty folder>` (needs `squashfs-tools`). Raise `engine` in `pyproject.toml` when a library changes, because then everybody needs a new AppImage instead of the small update.
+
+### In the background
+
+He runs without the window. The first time you turn him on, he also starts with your PC from then on (there is a switch for that on the home page). If he crashes, or gets stuck, he starts again by himself. When you turn him off, he stays off. The window is only for changing him.
+
+A small picture next to the clock shows whether he listens. Click it to open the window, or middle-click it to mute him. On Linux he is a systemd service of your user: `systemctl --user status jarvis` shows it, and what he prints is in `~/.local/state/jarvis/output.log`.
 
 ## Install (CachyOS)
 
@@ -55,6 +61,8 @@ To build the installer on Linux: `packaging/build-windows.sh <empty folder>` (ne
 
 | Run this | What it does |
 | --- | --- |
+| `jarvis on` | Turns him on in the background, now and whenever the PC starts. |
+| `jarvis off` | Turns him off until the next start of the PC, or until you turn him on. |
 | `jarvis` | Listens for "Jarvis" or "Hey Jarvis". Press Ctrl+C to stop. |
 | `jarvis do "open vesktop"` | Does a typed command, without the microphone. |
 | `jarvis apps` | Lists the apps it can open. |
@@ -239,6 +247,12 @@ For a reminder of what it can do, ask "Hey Jarvis, what can you do?"
 
 The first start downloads about 800 MB of speech models. After that it works offline.
 
+### Teach him your voice
+
+On the **Voice** page of the app, press **Start** under "Teach him your voice" and read 12 short sentences out loud. He tries eight ways of listening, such as a bit faster or with clearer high sounds, and keeps the one that gets you right most often. He also remembers what he tends to write down for his name when you say it. Do it again when you have a cold or a new microphone. He doesn't save the recordings.
+
+Outside gaming mode he also listens to a sentence in three ways when it isn't clearly a command, and takes the one that agrees most with the others.
+
 ## The brain (optional)
 
 ```
@@ -375,7 +389,7 @@ Ask "Jarvis, what channel am I in?", "what server is this?" or "who am I talking
 
 ## His animated screen
 
-Say **"Jarvis, turn on your screen"** for an animated panel that shows when he is listening, what he heard and what he answers. "Turn off your screen" hides it again. He remembers your choice.
+Say **"Jarvis, turn on your screen"** for an animated panel that shows when he is listening, what he heard and what he answers. "Turn off your screen" hides it again. He remembers your choice. **How often he pops up** on the Look page is on "Less" at first: he shows answers, questions and problems, but not that he is listening or that he opened an app.
 
 - It only appears while something is happening, and clicks go straight through it.
 - It replaces his normal popups while it is on.

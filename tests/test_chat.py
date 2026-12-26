@@ -156,7 +156,8 @@ def speaker(monkeypatch):
     made.log = []
     monkeypatch.setattr(voice, "WINDOWS", False)
     made.voice.sound = lambda text: (text.encode(), 1)
-    monkeypatch.setattr(voice.subprocess, "Popen", lambda *_, **__: Player(made.log, made.voice.saying, 0.15))
+    player = SimpleNamespace(Popen=lambda *_, **__: Player(made.log, made.voice.saying, 0.15), PIPE=-1, DEVNULL=-3)
+    monkeypatch.setattr(voice, "subprocess", player)  # only his, because something else may start a program just now
     monkeypatch.setattr(voice.Voice, "_feed", staticmethod(lambda *_: None))
     return made
 

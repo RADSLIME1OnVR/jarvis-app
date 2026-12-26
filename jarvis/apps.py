@@ -174,6 +174,7 @@ STARTER_CONFIG = GUIDE + """
 # animated = true          # the panel that shows what he hears and does
 # theme = "tenna"          # or "jarvis" or "ultron"
 # blips = false            # no talking sounds while the text appears (Tenna theme)
+# popups = "always"       # how often he pops up: "always", "less" (the usual), "rarely" or "never"
 # place = "bottom"         # or "top", "bottom left", "bottom right", "top left", "top right"
 # season = "off"           # no decorations; or one that stays, such as "christmas", "halloween" or "winter"
 # animated_in_games = true # keep it in gaming mode too, which uses a little of the graphics card

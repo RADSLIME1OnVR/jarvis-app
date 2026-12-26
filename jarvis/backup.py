@@ -22,6 +22,7 @@ FILES = {
     "chat.json": _folder / "chat.json",
     "workspaces.json": _folder / "workspaces.json",
     "heard.json": _folder / "heard.json",
+    "own_voice.json": _folder / "own_voice.json",
     "lists.json": DATA_HOME / "jarvis" / "lists.json",
     "timers.json": STATE_HOME / "jarvis" / "timers.json",
 }

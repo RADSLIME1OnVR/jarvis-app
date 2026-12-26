@@ -15,6 +15,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import own_voice
 from .commands import request_before
 from .hearing import Hints, fix_verb, like_jarvis
 from .pc import CACHE, WINDOWS
@@ -104,6 +105,7 @@ STARTED_TALKING = 0.24  # shorter sounds are clicks and coughs
 
 RETRIES = 10  # how often to look for a lost microphone before giving up
 RETRY_AFTER = 2.0
+SILENT_FOR = 6.0  # seconds without any sound data, not even quiet; after the PC slept, the recorder sometimes never goes on
 
 MODELS = CACHE / "models"
 
@@ -111,7 +113,9 @@ MODELS = CACHE / "models"
 class Microphone:
     """Frames from the default microphone, through PipeWire or PulseAudio."""
 
-    def __init__(self) -> None:
+    def __init__(self, patient: bool = False) -> None:
+        """A patient one never gives up on a lost microphone. In the background, nobody is there to start him again."""
+        self.patient, self.got = patient, time.monotonic()
         self.waiting: queue.SimpleQueue[np.ndarray | None] = queue.SimpleQueue()
         self.on = threading.Event()
         self.on.set()
@@ -131,10 +135,11 @@ class Microphone:
             if self.on.is_set():
                 # A headset was unplugged, or the sound system restarted. It usually comes back.
                 failures = 1 if time.monotonic() - started > 10 else failures + 1
-                if failures > RETRIES:
+                if failures > RETRIES and not self.patient:
                     break
-                print("I lost the microphone. Trying again...", flush=True)
-                time.sleep(RETRY_AFTER)
+                if failures <= RETRIES:
+                    print("I lost the microphone. Trying again...", flush=True)
+                time.sleep(RETRY_AFTER if failures <= RETRIES else 5 * RETRY_AFTER)
                 continue
             # Silence lets a sentence that was cut off by muting come to an end.
             for _ in range(round((AFTER_QUESTION + 1) / FRAME_SECONDS)):
@@ -143,9 +148,20 @@ class Microphone:
 
     def _record_here(self, command: list[str]) -> None:
         with subprocess.Popen(command, stdout=subprocess.PIPE) as recorder:
+            self.got = time.monotonic()
+            threading.Thread(target=self._end_if_silent, args=(recorder,), daemon=True).start()
             while self.on.is_set() and len(data := recorder.stdout.read(FRAME * 2)) == FRAME * 2:
+                self.got = time.monotonic()
                 self.waiting.put(np.frombuffer(data, dtype=np.int16))
             recorder.terminate()  # when muted, nothing is recorded at all
+
+    def _end_if_silent(self, recorder: subprocess.Popen) -> None:
+        """A recorder that gives nothing at all is stuck. Ending it starts a new one."""
+        while recorder.poll() is None:
+            time.sleep(1)
+            if time.monotonic() - self.got > SILENT_FOR:
+                recorder.kill()
+                return
 
     @property
     def muted(self) -> bool:
@@ -172,6 +188,11 @@ class Microphone:
                 pass
         return self.waiting.get()
 
+    def end(self) -> None:
+        """No more frames, because nobody needs them now."""
+        self.waiting.put(None)
+        self.on.clear()
+
     def nudge(self) -> None:
         """A moment of silence, so whoever waits for sound looks up. When muted, nothing else comes."""
         self.waiting.put(np.zeros(FRAME, dtype=np.int16))
@@ -186,6 +207,7 @@ class Microphone:
 
 class Ears:
     check: Callable[[np.ndarray], str] | None = None  # writes down what was said without expecting his name
+    aside: Callable[[np.ndarray], str] | None = None  # writes down what the PC itself played
     every_sentence = True  # whether to look for his name at the end of each sentence, which takes a little of the processor
     spoke = pause = trailing = 0.0  # seconds of talking in this sentence, and of quiet after it
     name_last = True  # whether the request may come before his name
@@ -233,7 +255,7 @@ class Ears:
 
     def _said_by_pc(self, sounds: list[np.ndarray], transcribe: Callable[[np.ndarray], str]) -> bool:
         """Whether his name came out of the speakers, for example from a friend in a call."""
-        if any(self._named(text) or SOUNDS_LIKE.match(text) for text in map(transcribe, sounds)):
+        if any(self._named(text) or SOUNDS_LIKE.match(text) for text in map(self.aside or transcribe, sounds)):
             print("Someone in a call or video said my name, so I ignored it.", flush=True)
             return True
         return False
@@ -253,6 +275,8 @@ class Ears:
         self.called, name, self.woken = "", NAMES.get(self.theme), woken
         if woken and not NAME.search(text):
             text = SOUNDS_LIKE.sub(r"\1Jarvis", text)
+            if found := own_voice.his_name(text):
+                text = f"{found['before']}Jarvis{text[found.end():]}"
             if not NAME.search(text) and not (name and name.first.match(text)):
                 text = like_jarvis(text, 0.5) or text  # he was called for sure by now
         text = fix_verb(NAME.sub("Jarvis", text, count=1))  # the rest of the program doesn't know every spelling
@@ -408,7 +432,7 @@ class Ears:
             if talking >= STARTED_TALKING:
                 started = time.monotonic() - PRE_ROLL
                 text = self._command(frames, list(recent), 1.0, lambda: None, transcribe, is_complete, talking)
-                if text and any(same_words(text, transcribe(sound)) for sound in self.pc_sound(time.monotonic() - started)):
+                if text and any(same_words(text, (self.aside or transcribe)(sound)) for sound in self.pc_sound(time.monotonic() - started)):
                     print("That came from a call or video, so I ignored it.", flush=True)
                     return None
                 return text
@@ -461,7 +485,7 @@ class Ears:
             if not sure and total >= 0.4 and (score >= SURE_THRESHOLD or total >= CONFIRM_AFTER):
                 if score < SURE_THRESHOLD:
                     first = (self.check or transcribe)(np.concatenate(heard))
-                    if not self._named(first) and not (score >= SOUNDS_LIKE_THRESHOLD and (SOUNDS_LIKE.match(first) or like_jarvis(first, 0.6))):
+                    if not self._named(first) and not (score >= SOUNDS_LIKE_THRESHOLD and (SOUNDS_LIKE.match(first) or own_voice.his_name(first) or like_jarvis(first, 0.6))):
                         self.trailing = silence
                         self.heard, self.new_frames = heard, len(heard) - already
                         return None
@@ -487,6 +511,18 @@ class Ears:
         return self.as_jarvis(transcribe(np.concatenate(heard)), named >= SURE_THRESHOLD) if text is None else text
 
 
+SPEECH = "nemo-parakeet-tdt-0.6b-v2"
+SPEECH_FILES = ("encoder-model.int8.onnx", "decoder_joint-model.int8.onnx", "vocab.txt", "config.json")
+
+
+def speech_model_here() -> Path | None:
+    """Where the speech model is on this PC. Its page online may have a newer copy, but he shouldn't wait for that at every start."""
+    from huggingface_hub import constants
+
+    found = [f.parent for f in Path(constants.HF_HUB_CACHE).glob(f"models--*--{SPEECH.removeprefix('nemo-')}-onnx/snapshots/*/{SPEECH_FILES[0]}")]
+    return next((folder for folder in found if all((folder / name).exists() for name in SPEECH_FILES)), None)
+
+
 class Transcriber:
     """Speech to text with NVIDIA's Parakeet model, on the processor to leave the graphics card free."""
 
@@ -499,12 +535,15 @@ class Transcriber:
         # Threads sleep between sentences, and memory goes back to the system.
         options.add_session_config_entry("session.intra_op.allow_spinning", "0")
         options.enable_cpu_mem_arena = False
-        self.model = onnx_asr.load_model(
-            "nemo-parakeet-tdt-0.6b-v2",
-            quantization="int8",
-            sess_options=options,
-            providers=["CPUExecutionProvider"],
-        )
+        how = {"quantization": "int8", "sess_options": options, "providers": ["CPUExecutionProvider"]}
+        here = speech_model_here()
+        try:
+            self.model = onnx_asr.load_model(SPEECH, path=here, **how)
+        except Exception as error:
+            if here is None:
+                raise
+            print(f"The speech model on this PC is broken, so I'm getting it again: {error}", flush=True)
+            self.model = onnx_asr.load_model(SPEECH, **how)
         self.words = words
         self.hints = None
         try:
@@ -514,26 +553,39 @@ class Transcriber:
         self.text(np.zeros(RATE, dtype=np.int16))  # the first run is slow, so get it over with
 
     last: np.ndarray | None = None
+    last_text = ""
+    way: str | None = None  # how to listen, if not the way he learned for this voice
 
-    def again(self) -> str:
+    def again(self, way: str = "faster") -> str:
         """The last sentence once more, a bit faster and higher. A deep, slow, hoarse voice is often clearer that way."""
+        return "" if self.last is None else self._write(self.last, way)
+
+    def surer(self) -> str:
+        """The last sentence, listened to in three ways. The one that agrees most with the others is right more often than the first."""
         if self.last is None:
             return ""
-        places = np.arange(0, len(self.last) - 1, 1.12)
-        return self.text(np.interp(places, np.arange(len(self.last)), self.last).astype(np.int16))
+        texts = [self.last_text, self.again(), self.again("brighter and faster")]
+        return min(texts, key=lambda text: sum(own_voice.wrong_words(text, other) for other in texts))
 
     def text(self, audio: np.ndarray) -> str:
-        self.last = audio
-        heard = self.model.recognize(audio.astype(np.float32) / 32768, sample_rate=RATE)
+        self.last, self.last_text = audio, self.aside(audio)
+        return self.last_text
+
+    def aside(self, audio: np.ndarray) -> str:
+        """What is said in a recording that isn't the user's sentence."""
+        return self._write(audio, own_voice.way() if self.way is None else self.way)
+
+    def _write(self, audio: np.ndarray, way: str) -> str:
+        heard = self.model.recognize(own_voice.changed(audio, way).astype(np.float32) / 32768, sample_rate=RATE)
         return fix_words(heard, self.words)
 
     def without_hints(self, audio: np.ndarray) -> str:
         """For checking whether somebody said his name. With hints he would hear it too easily."""
         if not self.hints:
-            return self.text(audio)
+            return self.aside(audio)
         self.hints.on = False
         try:
-            return self.text(audio)
+            return self.aside(audio)
         finally:
             self.hints.on = True
 
