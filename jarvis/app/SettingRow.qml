@@ -9,6 +9,7 @@ Rectangle {
     property var setting
     readonly property bool wide: setting.kind === "long"
     property bool first: false
+    function keep(value) { row.setting.name === "place" || row.setting.name === "size" ? jarvis.arrange(row.setting.name, value) : jarvis.set(row.setting.name, value) }
     color: "transparent"
     Rectangle { visible: !row.first; width: parent.width - 32; x: 16; height: 1; color: row.look.line; opacity: 0.6 }
     implicitHeight: grid.implicitHeight + 26
@@ -32,7 +33,7 @@ Rectangle {
         }
     }
     Component { id: onOff; Toggle { look: row.look; checked: row.setting.value; onToggled: jarvis.set(row.setting.name, checked); Accessible.name: row.setting.label } }
-    Component { id: choice; Picker { look: row.look; choices: row.setting.choices; value: row.setting.value; free: row.setting.other; onPicked: value => jarvis.set(row.setting.name, value); Accessible.name: row.setting.label } }
+    Component { id: choice; Picker { look: row.look; choices: row.setting.choices; value: row.setting.value; free: row.setting.other; onPicked: value => row.keep(value); Accessible.name: row.setting.label } }
     Component {
         id: words
         Field {
@@ -58,11 +59,11 @@ Rectangle {
             Slider {
                 id: slider
                 Layout.fillWidth: true
-                from: 0; to: 1; stepSize: 0.05
+                from: row.setting.low || 0; to: row.setting.high || 1; stepSize: 0.05
                 value: row.setting.value
                 Accessible.name: row.setting.label
-                onPressedChanged: if (!pressed && Math.abs(value - row.setting.value) > 0.001) jarvis.set(row.setting.name, value.toFixed(2))
-                Keys.onReleased: if (Math.abs(value - row.setting.value) > 0.001) jarvis.set(row.setting.name, value.toFixed(2))
+                onPressedChanged: if (!pressed && Math.abs(value - row.setting.value) > 0.001) row.keep(value.toFixed(2))
+                Keys.onReleased: if (Math.abs(value - row.setting.value) > 0.001) row.keep(value.toFixed(2))
                 background: Rectangle {
                     x: slider.leftPadding; y: slider.topPadding + slider.availableHeight / 2 - 3
                     width: slider.availableWidth; height: 6; radius: row.look.tenna ? 0 : 3; color: row.look.line

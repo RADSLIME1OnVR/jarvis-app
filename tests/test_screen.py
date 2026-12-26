@@ -95,3 +95,22 @@ def test_hides_himself_for_a_picture_of_the_screen(monkeypatch, tmp_path):
         assert json.loads((tmp_path / "news").read_text())["mode"] == "off"
     now = json.loads((tmp_path / "news").read_text())
     assert (now["mode"], now["heard"]) == ("thinking", "what is this")
+
+
+@pytest.mark.parametrize(
+    "said, change",
+    [
+        ("Jarvis, make yourself smaller", ("size", "0.80")), ("Jarvis, make the chat bar a lot bigger", ("size", "1.30")), ("Jarvis, make the chat bar huge", ("size", "1.50")),
+        ("Jarvis, make yourself normal size again", ("size", "1.00")), ("Jarvis, move the chat bar to the top left", ("place", "top left")), ("Jarvis, move yourself to the bottom of the screen", ("place", "bottom")),
+        ("Jarvis, put the chat bar in the bottom right corner", ("place", "bottom right")), ("Jarvis, move Discord to the left", None), ("Jarvis, make the text bigger", None), ("Jarvis, get bigger speakers", None),
+    ],
+)  # fmt: skip
+def test_moves_and_resizes_by_voice(said, change):
+    assert screen.arranged(said) == change
+
+
+def test_any_size_and_spot(panel):
+    assert panel.start("30% 10%", size=9) == "" and panel.program.args[-5] == "1.50" and panel.program.args[-3] == "30% 10%"
+    first = panel.program
+    assert panel.start("30% 10%", size=1.5) == "" and panel.program is first
+    assert panel.start("somewhere", size="big") == "" and panel.program.args[-5] == "1.00" and panel.program.args[-3] == "bottom"

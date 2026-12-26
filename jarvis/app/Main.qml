@@ -206,6 +206,7 @@ ApplicationWindow {
             }
             SetupCard { visible: only.title === "Brain" && Qt.platform.os === "windows" && (jarvis.brain === "" || jarvis.setup.running); Layout.fillWidth: true }
             BrainCard { visible: only.title === "Brain" && !(Qt.platform.os === "windows" && jarvis.brain === ""); Layout.fillWidth: true }
+            SpotCard { visible: only.title === "Look"; Layout.fillWidth: true }
             VoiceCard { visible: only.title === "Voice"; Layout.fillWidth: true }
             Settings { of: only.title }
             OwnFiles { visible: only.title === "Themes"; Layout.fillWidth: true }
@@ -282,6 +283,69 @@ ApplicationWindow {
     }
     FileDialog { id: pickPictures; title: "Pictures for the Tenna theme"; nameFilters: ["Zip files (*.zip)"]; onAccepted: jarvis.usePictures(selectedFile) }
     FileDialog { id: pickSound; title: "Talking sounds for the Tenna theme"; nameFilters: ["Sounds (*.mp3 *.wav *.ogg *.flac *.opus)"]; onAccepted: jarvis.useSounds(selectedFile) }
+
+    // A small picture of the screen, in which the user drags him to his spot.
+    component SpotCard: Card {
+        id: spot
+        readonly property var rows: window.settingsOf("Look")
+        function now(name, usual) { const found = rows.find(r => r.name === name); return found ? found.value : usual }
+        readonly property string place: now("place", "bottom")
+        readonly property real size: Number(now("size", 1)) || 1
+        readonly property var own: /^(\d+)% (\d+)%$/.exec(place)
+        readonly property real across: own ? own[1] / 100 : place.indexOf("left") >= 0 ? 0 : place.indexOf("right") >= 0 ? 1 : 0.5
+        readonly property real down: own ? own[2] / 100 : place.indexOf("top") >= 0 ? 0 : 1
+        Label { text: "His spot on your screen"; color: look.accent; font { family: look.title; pixelSize: look.middle } }
+        Label { color: look.dim; font.pixelSize: 13; text: "Drag him where you want him. He shows up there right away if he is on. You can also say “" + window.he + ", make yourself smaller” or “move the chat bar to the top left”." }
+        Rectangle {
+            id: small
+            readonly property real part: width / Math.max(1, Screen.width)
+            Layout.alignment: Qt.AlignHCenter
+            Layout.fillWidth: true; Layout.maximumWidth: 460
+            Layout.preferredHeight: width * Screen.height / Math.max(1, Screen.width)
+            color: look.back; radius: look.tenna ? 0 : 6
+            border { width: 2; color: look.line }
+            Rectangle {     // the middle, which he snaps to
+                visible: finger.drag.active; anchors.horizontalCenter: parent.horizontalCenter; width: 1; height: parent.height; color: look.line
+            }
+            Rectangle {
+                id: bar
+                readonly property real roomX: small.width - width - 8
+                readonly property real roomY: small.height - height - 8
+                width: Math.min(small.width - 8, (look.tenna ? 800 : 700) * spot.size * small.part)
+                height: Math.min(small.height - 8, (look.tenna ? 366 : 196) * spot.size * small.part)
+                radius: look.tenna ? 0 : 5
+                color: finger.containsMouse || finger.drag.active || activeFocus ? look.accent : look.card
+                border { width: 2; color: look.accent }
+                Binding on x { when: !finger.drag.active; value: 4 + spot.across * bar.roomX; restoreMode: Binding.RestoreNone }
+                Binding on y { when: !finger.drag.active; value: 4 + spot.down * bar.roomY; restoreMode: Binding.RestoreNone }
+                Text { anchors.centerIn: parent; text: window.he; color: finger.containsMouse || finger.drag.active || bar.activeFocus ? look.ink : look.text; font { family: look.title; pixelSize: Math.max(9, Math.min(18, bar.height * 0.4)) } }
+                activeFocusOnTab: true
+                Accessible.role: Accessible.Button; Accessible.name: "His spot. Move it with the arrow keys."
+                function keep(across, down) {
+                    if (Math.abs(across - 50) < 4) across = 50
+                    jarvis.arrange("place", Math.round(Math.max(0, Math.min(100, across))) + "% " + Math.round(Math.max(0, Math.min(100, down))) + "%")
+                }
+                Keys.onPressed: event => {
+                    const x = event.key === Qt.Key_Left ? -5 : event.key === Qt.Key_Right ? 5 : 0, y = event.key === Qt.Key_Up ? -5 : event.key === Qt.Key_Down ? 5 : 0
+                    if (!x && !y) return
+                    event.accepted = true
+                    jarvis.arrange("place", Math.round(Math.max(0, Math.min(100, 100 * spot.across + x))) + "% " + Math.round(Math.max(0, Math.min(100, 100 * spot.down + y))) + "%")
+                }
+                MouseArea {
+                    id: finger
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    preventStealing: true       // or the page would scroll
+                    cursorShape: drag.active ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                    drag { target: bar; threshold: 2; minimumX: 4; maximumX: 4 + bar.roomX; minimumY: 4; maximumY: 4 + bar.roomY }
+                    property real atX: 0
+                    property real atY: 0
+                    onPositionChanged: if (drag.active) { atX = bar.x; atY = bar.y }
+                    onReleased: if (atX || atY) { bar.keep(bar.roomX > 0 ? 100 * (atX - 4) / bar.roomX : 50, 100 * (atY - 4) / Math.max(1, bar.roomY)); atX = atY = 0 }
+                }
+            }
+        }
+    }
 
     // He shows a sentence, the user reads it, and he finds out how to listen best.
     component VoiceCard: Card {

@@ -22,6 +22,8 @@ from . import poses
 
 QML = Path(__file__).with_name("Screen.qml")
 NEWS = RUNTIME / "jarvis.screen"
+SPOT = re.compile(r"\d{1,3}% \d{1,3}%")  # or one the user picked: how far from the left and from the top
+SMALLEST, BIGGEST = 0.5, 1.5
 PLACES = ("bottom", "bottom left", "bottom right", "top", "top left", "top right")
 THEMES = ("tenna", "jarvis", "ultron")
 CALLED = {"iron man": "jarvis", "ironman": "jarvis"}  # other names for them
@@ -45,6 +47,25 @@ def requested(text: str) -> bool | None:
     """Whether the user wants the panel on or off, or None if this is about something else."""
     command = strip_wake_word(text)
     return True if ON.match(command) else False if OFF.match(command) else None
+
+
+BAR = r"(?:yourself|you|(?:(?:the|your|my) )?(?:chat ?bar|chat ?box|pop ?up|bar|panel|hud|h u d|(?:jarvis|tenna|ultron) (?:screen|panel|bar)))"
+SIZED = re.compile(rf"^(?:please |can you |could you )*(?:(?:make|get|turn) {BAR} |(?:be|get) )(?P<much>(?:a (?:lot|bit|little)(?: bit)?|much|way|slightly) )?(?P<way>smaller|bigger|larger|tiny|huge|normal(?: size)?|(?:the |your )?(?:normal|usual) size)(?: again| please)*$")
+MOVED = re.compile(rf"^(?:please |can you |could you )*(?:(?:move|put|show|place) {BAR}(?: up)?|(?:show up|pop up|appear)) (?:to|at|in|on|into)(?: the)? (?P<end>top|bottom)(?: (?P<side>left|right|middle|center|centre))?(?: corner| side)?(?: of (?:the|my) screen)?(?: again| please)*$")
+
+
+def arranged(text: str, size: object = 1.0) -> tuple[str, str] | None:
+    """The setting and its new value for "make yourself smaller" and "move the chat bar to the top left"."""
+    command = strip_wake_word(text)
+    if found := MOVED.match(command):
+        side = found["side"] if found["side"] in ("left", "right") else ""
+        return "place", f"{found['end']} {side}".strip()
+    if not (found := SIZED.match(command)):
+        return None
+    way, now = found["way"], float(size) if isinstance(size, (int, float)) else 1.0
+    step = 0.3 if re.search("lot|much|way", found["much"] or "") else 0.1 if found["much"] else 0.2
+    new = {"tiny": SMALLEST, "huge": BIGGEST, "smaller": now - step}.get(way, now + step if way in ("bigger", "larger") else 1.0)
+    return "size", f"{min(BIGGEST, max(SMALLEST, new)):.2f}"
 
 
 def requested_theme(text: str) -> str | None:
@@ -99,6 +120,7 @@ class Screen:
         self.writing = False
         self.theme = THEMES[0]
         self.poses: dict = {}
+        self.size = 1.0
         self.place = ""  # set while the user wants the panel
         self.restarts = 0
         self.lock = threading.Lock()  # popups come from background threads too
@@ -106,18 +128,19 @@ class Screen:
     def on(self) -> bool:
         return self.program is not None and self.program.poll() is None
 
-    def start(self, place: str = "bottom", theme: str = "") -> str:
+    def start(self, place: str = "bottom", theme: str = "", size: object = 1.0) -> str:
         """Show the panel from now on. Returns what went wrong, if anything."""
-        place = place if place in PLACES else "bottom"
+        place = place if place in PLACES or SPOT.fullmatch(place) else "bottom"
+        size = min(BIGGEST, max(SMALLEST, float(size))) if isinstance(size, (int, float)) else 1.0
         theme = theme if theme in THEMES else THEMES[0]
         pictures = poses.poses() if theme == "tenna" else {}
-        if self.on() and (place, theme, pictures) == (self.place, self.theme, self.poses):
+        if self.on() and (place, theme, pictures, size) == (self.place, self.theme, self.poses, self.size):
             return ""
         self.stop()
         if not (qml := _qml()):
             return f"My screen needs Qt. Run this in a terminal: {INSTALL}"
         self._write(mode="off", heard="", reply="")
-        self.place, self.theme, self.poses, self.restarts = place, theme, pictures, 0
+        self.place, self.theme, self.poses, self.size, self.restarts = place, theme, pictures, size, 0
         self._launch(qml)
         try:
             self.program.wait(1)  # a missing part makes it stop right away
@@ -127,7 +150,7 @@ class Screen:
         return f"My screen didn't start. Run this in a terminal: {INSTALL}"
 
     def _launch(self, qml: str) -> None:
-        words = [NEWS.as_uri(), self.place, self.theme, json.dumps(self.poses)]
+        words = [f"{self.size:.2f}", NEWS.as_uri(), self.place, self.theme, json.dumps(self.poses)]
         if WINDOWS:  # the bundled Qt, as there is no other
             command = [qml, "-X", "utf8", str(Path(__file__).parents[1] / "windows" / "panel.py"), str(os.getpid()), *words]
         else:

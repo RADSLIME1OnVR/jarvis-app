@@ -1,6 +1,6 @@
 """The program that draws his screen: a window above everything, which clicks and keys go through.
 
-Usage: panel.py <Jarvis's process number> <news file> <place> <theme> <pictures>
+Usage: panel.py <Jarvis's process number> <size> <news file> <place> <theme> <pictures>
 """
 
 import ctypes
@@ -35,7 +35,7 @@ def main() -> int:
     app.setQuitOnLastWindowClosed(False)  # it hides whenever there is nothing to show
     engine = QQmlApplicationEngine()
     engine.quit.connect(app.quit)
-    for name, value in zip(("newsFile", "place", "theme", "pictures"), given):
+    for name, value in zip(("barSize", "newsFile", "place", "theme", "pictures"), given):
         engine.rootContext().setContextProperty(name, value)
     engine.load(QUrl.fromLocalFile(str(Path(__file__).with_name("Screen.qml"))))
     return app.exec() if engine.rootObjects() else 1

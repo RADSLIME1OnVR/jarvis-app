@@ -469,7 +469,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         ears.waits = WAITS["patient"] if careful.is_on() else WAITS.get(load_config().get("voice", {}).get("wait"), WAITS["normal"])
         ears.name_last = load_config().get("voice", {}).get("name_last") is not False
         if wanted.get("animated") is True and (current.talkative or wanted.get("animated_in_games") is True):
-            problem = panel.start(str(wanted.get("place", "bottom")), screen.theme_in(wanted))
+            problem = panel.start(str(wanted.get("place", "bottom")), screen.theme_in(wanted), wanted.get("size", 1.0))
             show_eye()
             return problem
         panel.stop()
@@ -581,6 +581,14 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         if name in MODES:
             set_mode(MODES[name])
             say(MODES[name].hello)
+        elif name == "look":  # the user changes his spot or size in the window right now
+            threading.Thread(target=show_spot, daemon=True).start()
+
+    def show_spot() -> None:
+        if problem := show_panel():
+            say(problem, matters=ALERT)
+        else:
+            panel.answer("This is my spot now.")
 
     def do_step(text: str) -> Reply:
         """One step of a routine."""
@@ -865,6 +873,12 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
             speak(hello, True)
             if microphone:
                 microphone.forget()
+            continue
+        if change := screen.arranged(text, load_config().get("screen", {}).get("size", 1.0)):
+            set_setting(*change)
+            set_setting("animated", "true")
+            saved = config_saved()
+            say(show_panel() or ("Like this?" if panel.on() else "Done. You'll see it when you leave gaming mode."), matters=ALERT)
             continue
         if (wanted_panel := screen.requested(text)) is not None:
             set_setting("animated", "true" if wanted_panel else "false")

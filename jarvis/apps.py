@@ -175,7 +175,8 @@ STARTER_CONFIG = GUIDE + """
 # theme = "tenna"          # or "jarvis" or "ultron"
 # blips = false            # no talking sounds while the text appears (Tenna theme)
 # popups = "always"       # how often he pops up: "always", "less" (the usual), "rarely" or "never"
-# place = "bottom"         # or "top", "bottom left", "bottom right", "top left", "top right"
+# place = "bottom"         # or "top", "bottom left", "bottom right", "top left", "top right", or a spot such as "30% 10%"
+# size = 0.75              # how big he is there, from 0.5 to 1.5
 # season = "off"           # no decorations; or one that stays, such as "christmas", "halloween" or "winter"
 # animated_in_games = true # keep it in gaming mode too, which uses a little of the graphics card
 

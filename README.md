@@ -395,7 +395,7 @@ Say **"Jarvis, turn on your screen"** for an animated panel that shows when he i
 - It only appears while something is happening, and clicks go straight through it.
 - It replaces his normal popups while it is on.
 - In gaming mode it closes completely, so it doesn't use anything. To keep it in games: `jarvis set animated_in_games true`
-- To move it: `jarvis set place "top right"` (or top, top left, bottom, bottom left, bottom right).
+- To move or resize it: on the Look page, drag him to any spot in the small picture of your screen, and use the slider "How big he is". By voice: "Jarvis, move the chat bar to the top left", "Jarvis, make yourself smaller", "make yourself normal size". In a terminal: `jarvis set place "top right"` or `"30% 10%"` (from the left and from the top), and `jarvis set size 0.75`.
 
 ### His themes
 

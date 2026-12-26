@@ -304,6 +304,15 @@ class Bridge(QObject):
         if self._try(lambda: set_setting(name, str(value).strip()) and None) and name == "graphics_card":
             self.checkBrain()  # the switch alone can't put it on the card, so say where it really runs
 
+    @Slot(str, "QVariant")
+    def arrange(self, name: str, value: object) -> None:
+        """His spot or size on the screen. He shows it right away, if he is on."""
+        self.set(name, value)
+        if load_config().get("screen", {}).get("animated") is not True:
+            self.set("animated", True)
+            self.said.emit("I also turned on \"Show him on the screen\". Without it, his messages are your desktop's own notifications.")
+        mute.switch_running("look")
+
     @Slot(str)
     def becomes(self, theme: str) -> None:
         """The whole theme: his look, his voice and his character."""

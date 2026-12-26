@@ -7,7 +7,7 @@ from ..brain import KEEP_LOADED
 from ..focusing import CLOSES
 from ..modes import MODES
 from ..personality import PRESETS
-from ..screen import PLACES
+from ..screen import BIGGEST, PLACES, SMALLEST, SPOT
 from ..seasons import SEASONS
 from ..themes import THEMES, current
 from ..voice import DEFAULT, DEFAULT_VOLUME, KINDS
@@ -21,6 +21,8 @@ class Setting:
     kind: str = "switch"  # or "choice", "slider", "text", "long" (several lines) or "list" (with commas)
     usual: object = True
     choices: tuple[tuple[str, str], ...] = field(default=())  # value, label
+    low: float = 0.0  # the ends of a slider
+    high: float = 1.0
     other: bool = False  # whether the user can also type something that isn't in the choices
 
 
@@ -32,7 +34,8 @@ PAGES: dict[str, list[Setting]] = {
     "Look": [
         Setting("animated", "Show him on the screen", "The panel that pops up while he listens and answers.", usual=False),
         Setting("popups", "How often he pops up", "Less: only for answers, questions and problems, and not while he listens or for things like opening an app.", "choice", "less", (("always", "Every time"), ("less", "Less"), ("rarely", "Only questions and alerts"), ("never", "Never"))),
-        Setting("place", "Where he appears", kind="choice", usual="bottom", choices=tuple((p, p.capitalize()) for p in PLACES)),
+        Setting("place", "Where he appears", "Pick one, or drag him to any spot in the picture above.", "choice", "bottom", tuple((p, p.capitalize()) for p in PLACES)),
+        Setting("size", "How big he is", "", "slider", 1.0, low=SMALLEST, high=BIGGEST),
         Setting("season", "Seasonal decorations", "On his screen, on the home page and in his mood. They follow the calendar, or pick one that stays.", "choice", "automatic", (("automatic", "Follow the calendar"), *((n, s.title) for n, s in SEASONS.items()), ("off", "Off"))),
         Setting("animated_in_games", "Show him in games too", "Uses a little of the graphics card.", usual=False),
     ],
@@ -139,7 +142,7 @@ def pages() -> list[dict]:
                     value = value.lower()
             choices = [list(c) for c in s.choices]
             if s.kind == "choice" and not s.other and value not in [c[0] for c in choices]:
-                choices.append([value, value])  # something the user wrote in the file by hand
+                choices.append([value, "Your own spot" if SPOT.fullmatch(value) else value])  # something the user wrote in the file by hand
             rows.append(asdict(s) | {"value": value, "choices": choices, "usual": None})
         shown.append({"title": title, "rows": rows})
     return shown
