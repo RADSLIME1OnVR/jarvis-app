@@ -22,7 +22,7 @@ from .gamefiles import handle_game_files, press
 from .hearing import FIXED, names_here, repair, with_his_name, without_fillers, without_the_rest
 from .history import note, note_error, recent
 from .memory import Memory, handle_memory, is_memory_question
-from . import ask, background, briefing, captures, careful, casual, chat, clipboard, clips, clocks, diagnostics, dictation, documents, downloads, endings, experimental, feed, filming, focusing, followup, hands, library, live, notes, notices, party, plugins, routines, screen, screentime, seasons, sessions, sight, state, tasks, timers, tray, workspaces
+from . import ask, background, blender, briefing, captures, careful, casual, chat, clipboard, clips, clocks, diagnostics, dictation, documents, downloads, endings, experimental, feed, filming, focusing, followup, hands, library, live, notes, notices, party, plugins, routines, screen, screentime, seasons, sessions, sight, state, tasks, timers, tray, workspaces
 from .pc import WINDOWS
 from .playlists import handle_playlists
 from .playtime import handle_playtime
@@ -443,7 +443,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
     speak = Speaker(*sound, readable)
     transcriber = Transcriber(settings["words"])
     threading.Thread(target=lambda: transcriber.expect(names_here(installed())), daemon=True).start()  # Windows takes a while to list its apps
-    ears.check, ears.aside = transcriber.without_hints, transcriber.aside
+    ears.check, ears.aside, ears.ways = transcriber.without_hints, transcriber.aside, transcriber.ways
     print(f'Ready. Say "Hey Jarvis, open {EXAMPLE}". Press Ctrl+C to stop.', flush=True)
     print(f"Personality: {personality.name}. Settings: {CONFIG}", flush=True)
     saved = config_saved()
@@ -467,6 +467,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         wanted = load_config().get("screen", {})
         ears.theme = screen.theme_on(wanted)
         ears.waits = WAITS["patient"] if careful.is_on() else WAITS.get(load_config().get("voice", {}).get("wait"), WAITS["normal"])
+        ears.strict = load_config().get("voice", {}).get("strict_name") is not False
         ears.name_last = load_config().get("voice", {}).get("name_last") is not False
         if wanted.get("animated") is True and (current.talkative or wanted.get("animated_in_games") is True):
             problem = panel.start(str(wanted.get("place", "bottom")), screen.theme_in(wanted), wanted.get("size", 1.0))
@@ -642,7 +643,7 @@ def listen(recording: Path | None, mode_name: str = "") -> None:
         say(words, matters=ALERT)
         speak(words, True)
 
-    downloads.tell = feed.tell = notices.tell = live.tell = speak_up
+    blender.tell = downloads.tell = feed.tell = notices.tell = live.tell = speak_up
     live.quiet = lambda: not speak.talking() and not busy.locked() and time.monotonic() - attention > 10
     live.sign = show_eye
     live.running = True

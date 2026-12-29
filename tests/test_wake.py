@@ -84,9 +84,37 @@ def test_a_call_is_not_the_users_answer(monkeypatch, pc_says, answer):
 @pytest.mark.parametrize("score, said, done", [(0.2, "Travis, open Steam.", ["Jarvis, open Steam."]), (0.05, "Travis, open Steam.", []), (0.2, "Travis is here.", []), (0.05, "Jarvis, open Steam.", ["Jarvis, open Steam."])])
 def test_misheard_name_needs_the_right_sound_too(monkeypatch, score, said, done):
     made, frames, transcribe = hearing(monkeypatch, said, "")
+    made.strict = False
     first = iter([score] + [0.0] * 500)
     made.wake = type("Wake", (), {"predict": lambda self, f: {"hey_jarvis_v0.1": next(first), "tenna": 0.0}, "reset": lambda self: None})()
     assert list(made.commands(frames, lambda: None, transcribe, lambda text: True)) == done
+
+
+@pytest.mark.parametrize("score", [0.05, 0.4, 0.99])
+@pytest.mark.parametrize("theme", ["jarvis", "tenna", "ultron"])
+@pytest.mark.parametrize("said", ["Drawers are open.", "Hey drawers, open Steam.", "Travis, open Steam.", "Hey, draw the sword.", "Hey Chavez, over here.", "Hey Darwin, stop it.", "Hey Davis, open Steam.", "Service is slow.", "Hey tanner.", "Ten of them."])
+def test_only_his_real_name_wakes_him(monkeypatch, score, theme, said):
+    made, frames, transcribe = hearing(monkeypatch, said, "")
+    made.theme = theme
+    first = iter([score] + [0.0] * 500)
+    made.wake = type("Wake", (), {"predict": lambda self, f: {"hey_jarvis_v0.1": next(first)}, "reset": lambda self: None})()
+    assert not list(made.commands(frames, lambda: pytest.fail("he woke up"), transcribe, lambda text: True))
+
+
+@pytest.mark.parametrize("score, ways, done", [(0.4, ["Hey drivers.", "Hey Jarvis."], True), (0.4, ["Hey drivers.", "Hey Travis."], False), (0.05, ["Yeah.", "Hey Jarvis."], False), (0.9, ["Hey Chavez.", "Hey Jarvis."], True)])
+def test_he_listens_in_several_ways_for_his_name(monkeypatch, score, ways, done):
+    made, frames, _ = hearing(monkeypatch, "", "")
+    made.ways = lambda sound: iter(ways)
+    first = iter([score] + [0.0] * 500)
+    made.wake = type("Wake", (), {"predict": lambda self, f: {"hey_jarvis_v0.1": next(first)}, "reset": lambda self: None})()
+    assert bool(list(made.commands(frames, lambda: None, lambda audio: "Hey drivers, open Steam.", lambda text: True))) is done
+
+
+@pytest.mark.parametrize("sounds, said, answer", [(0.9, "Hey Darwin, stop it.", None), (0.9, "Hey Jarvis, stop it.", "Hey Jarvis, stop it."), (0.0, "Hey, that's nice.", "Hey, that's nice."), (0.9, "Travis is here.", "Travis is here.")])
+def test_a_reply_to_somebody_else(monkeypatch, sounds, said, answer):
+    made, frames, transcribe = hearing(monkeypatch, said, "")
+    made.wake = type("Wake", (), {"predict": lambda self, f: {"hey_jarvis_v0.1": sounds}, "reset": lambda self: None})()
+    assert made._reply(frames, lambda: None, transcribe, lambda text: True) == answer
 
 
 def test_ultron_has_his_own_name():
@@ -140,10 +168,12 @@ def test_his_name_may_come_last(monkeypatch, pause, last, done):
     ("theme", "said", "every", "done"),
     [
         ("tenna", "Open Discord tenor.", True, ["Jarvis, Open Discord"]),
-        ("ultron", "Open Discord, ultra on.", True, ["Jarvis, Open Discord"]),
+        ("ultron", "Open Discord, altron.", True, ["Jarvis, Open Discord"]),
         ("jarvis", "Open Discord, Jervis.", True, ["Jarvis, Open Discord"]),
         ("jarvis", "Open Discord, Tenna.", True, []),  # another theme's name
         ("jarvis", "I talked to Jarvis.", True, []),
+        ("jarvis", "Open Discord, Travis.", True, []),
+        ("tenna", "Fix the antenna.", True, []),
         ("jarvis", "Open the door for me.", True, []),
         ("jarvis", "Open Discord, Jarvis.", False, []),  # gaming mode, and nothing sounded like his name
     ],

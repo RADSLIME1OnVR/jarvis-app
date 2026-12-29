@@ -2,7 +2,7 @@
 
 import re
 
-from . import aloud, backup, careful, clocks, coach, countdown, dictation, downloads, feed, filming, finder, gamenews, games, lists, live, maths, notes, notices, odd, picks, quiz, screentime
+from . import aloud, backup, blender, careful, clocks, coach, countdown, dictation, downloads, feed, filming, finder, gamenews, games, lists, live, maths, notes, notices, odd, picks, quiz, screentime
 from .apps import load_config, normalize
 from .commands import WAKE, Reply, strip_wake_word
 from .memory import Memory
@@ -11,6 +11,7 @@ from .memory import Memory
 FEATURES = [
     ("notes", True, notes.handle),  # first, because he may be waiting for the words of a note
     ("dictation", True, dictation.handle),
+    ("blender", True, blender.handle),
     ("read_aloud", True, aloud.handle),
     ("countdown", True, countdown.handle),
     ("clocks", True, clocks.handle),
@@ -63,7 +64,7 @@ VAGUE = {"ANY", "BARE_STOP", "STOP", "NAME", "LINE", "LIKED", "NOT_A_VIDEO", "CO
 def is_about(text: str) -> bool:
     """Whether one of these features knows this command. Nothing is done yet."""
     command = normalize(strip_wake_word(text) or text)
-    if live.is_about(command) or coach.is_about(command) or careful.SICK.match(command) or careful.WELL.match(command) or odd.ODD.match(command):
+    if live.is_about(command) or coach.is_about(command) or careful.SICK.match(command) or careful.WELL.match(command) or odd.ODD.match(command) or is_on("blender") and blender.is_about(command):
         return True
     for module in (aloud, backup, clocks, countdown, dictation, downloads, feed, filming, finder, gamenews, lists, notes, notices, picks, quiz, screentime):
         for name, value in vars(module).items():

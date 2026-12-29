@@ -1,6 +1,7 @@
 """Hear "Hey Jarvis" and write down the sentence that follows. Everything runs on this PC."""
 
 import difflib
+import itertools
 import os
 import queue
 import re
@@ -37,6 +38,8 @@ SURE_THRESHOLD = 0.7
 CONFIRM_AFTER = 1.2
 NAME_WITHIN = 2.0  # seconds from the start of a reply in which his name still counts as the beginning
 NAME = re.compile(r"\b(?:j|ch|g|dj)[aeu]r?[vb][aei]s\b", re.IGNORECASE)  # also "Jervis", "Charvis", "Javis"
+# With "Only his real name", nothing else wakes him: these are the only spellings that aren't also another name or word.
+ONLY_JARVIS = r"jarv[aeiu]s|jerv[aei]s|charvis|javis"
 # What the transcriber sometimes makes of "Jarvis". These are other names too, so only at the start, only when the wake word
 # model heard something like "Jarvis" as well, and not in "Travis is coming over".
 SOUNDS_LIKE = re.compile(
@@ -56,6 +59,7 @@ class Name:
 
     called: str
     spelled: str  # a pattern
+    only: str  # the same without other words, for "Only his real name"
 
     @property
     def model(self) -> Path:
@@ -70,7 +74,7 @@ class Name:
         return re.compile(rf"^\W*(?:(?:hey|hi|okay|ok|yo|so|um|uh)\W+)*(?:{self.spelled})\b", re.IGNORECASE)
 
 
-NAMES = {"tenna": Name("Tenna", r"t[ae]nn?(?:a|ah|er|or)|henna"), "ultron": Name("Ultron", r"(?:[uaoe]l)tr(?:[aeo][nm]|ine?)|ultra n|hai?l ?tron")}
+NAMES = {"tenna": Name("Tenna", r"t[ae]nn?(?:a|ah|er|or)|henna", r"tenn?ah?|tenor|henna"), "ultron": Name("Ultron", r"(?:[uaoe]l)tr(?:[aeo][nm]|ine?)|ultra n|hai?l ?tron", r"[uaoe]ltr[aeo][nm]|hai?ltron")}
 # His name as the last word. The transcriber knows the words before it by then, so more spellings can be trusted.
 LAST_NAME = {
     "jarvis": r"(?:j|ch|g|dj)[aeu]r?[vb][aei]s|[dt]?r[ae]r?[vb][aeiu]s|t[ae]r?[vb][aeiu]s|d[aeu]r?[vb][aei]s|jorgis|jarvus|jorvis",
@@ -213,6 +217,9 @@ class Ears:
     name_last = True  # whether the request may come before his name
     waits = WAITS["normal"]
     hum = doubt = 0.0  # how loud the room is, and for how long the user may have talked without a clear voice
+    for_another = False  # whether the last reply began with somebody else's name
+    strict = True  # whether only his real name wakes him, however much another word sounds like it
+    ways: Callable[[np.ndarray], Iterator[str]] | None = None  # writes a sound down in several ways, for finding his name
     unnamed: Callable[[str, float], str] | None = None  # turns a sentence without his name into a command
     expects_word: Callable[[], bool] = staticmethod(lambda: False)  # whether something waits for such a word, like a stopwatch for "stop"
     patience = 0.0  # seconds to wait for the next words, if it isn't the usual time
@@ -269,6 +276,24 @@ class Ears:
     def _named(self, text: str) -> bool:
         name = NAMES.get(self.theme)
         return bool(NAME.search(text) or name and name.anywhere.search(text))
+
+    def _really_named(self, sound: np.ndarray, score: float, transcribe: Callable[[np.ndarray], str]) -> bool:
+        """Whether his name is really in there, and not "drawers" or "Travis"."""
+        name = NAMES.get(self.theme)
+        only = re.compile(rf"\b(?:{ONLY_JARVIS}{'|' + name.only if name else ''})\b", re.IGNORECASE)
+        texts = self.ways(sound) if self.ways else iter([(self.check or transcribe)(sound)])
+        # A hoarse voice is often clear in only one of the ways. A sound that is hardly like his name isn't worth the work.
+        return any(only.search(text) for text in itertools.islice(texts, None if score >= SOUNDS_LIKE_THRESHOLD else 1))
+
+    def _written(self, heard: list[np.ndarray], named: float, woken: bool, transcribe: Callable[[np.ndarray], str]) -> str:
+        """The words of the command. A reply such as "Hey Darwin, stop it" is meant for Darwin, though it sounds like his name."""
+        sound = np.concatenate(heard)
+        text = transcribe(sound)
+        self.for_another = False
+        if self.strict and not woken and named >= SOUNDS_LIKE_THRESHOLD and not self._really_named(sound, named, transcribe):
+            self.for_another = bool(re.match(r"\W*hey\b", text, re.IGNORECASE))
+            named = 0.0
+        return self.as_jarvis(text, named >= SURE_THRESHOLD)
 
     def as_jarvis(self, text: str, woken: bool = True) -> str:
         """The command as if it began with "Jarvis", which is the only name the rest of the program knows."""
@@ -330,9 +355,15 @@ class Ears:
             return ""
         text = transcribe(np.concatenate(sound[max(0, start - 6) :]))
         name = NAMES.get(self.theme)
-        spelled = "|".join(LAST_NAME[n] for n in ("jarvis", *([self.theme] if name else [])))
+        if self.strict:
+            spelled = "|".join([ONLY_JARVIS, *([name.only] if name else [])])
+        else:
+            spelled = "|".join(LAST_NAME[n] for n in ("jarvis", *([self.theme] if name else [])))
         last = re.search(rf"\b(?P<name>{spelled})(?P<after>\W*(?:please|thanks|thank you)?\W*)$", text, re.IGNORECASE)
         if not last or not (request := request_before(text[: last.start()], last["after"])):
+            return ""
+        # He expects to hear his name, so he looks again without expecting it.
+        if self.strict and self.ways and not self._really_named(np.concatenate(sound[max(0, start - 6) :]), 1.0, transcribe):
             return ""
         self.called = "" if re.fullmatch(LAST_NAME["jarvis"], last["name"], re.IGNORECASE) or not name else name.called
         return fix_verb(f"Jarvis, {request}")
@@ -431,11 +462,12 @@ class Ears:
             talking = talking + FRAME_SECONDS if self.vad.predict(frame, frame_size=640) >= SPEECH_THRESHOLD else 0.0
             if talking >= STARTED_TALKING:
                 started = time.monotonic() - PRE_ROLL
+                self.for_another = False
                 text = self._command(frames, list(recent), 1.0, lambda: None, transcribe, is_complete, talking)
                 if text and any(same_words(text, (self.aside or transcribe)(sound)) for sound in self.pc_sound(time.monotonic() - started)):
                     print("That came from a call or video, so I ignored it.", flush=True)
                     return None
-                return text
+                return None if self.for_another else text
             if total >= (self.patience or (AFTER_QUESTION if self.asked else FOLLOW_UP)):
                 break
         return None
@@ -462,7 +494,7 @@ class Ears:
         silence = total = self.doubt = 0.0
         check_after, end_after = self.waits
         loudest = max((np.abs(f.astype(np.int32)).mean() for f in heard[-round(PRE_ROLL / FRAME_SECONDS) :]), default=0.0)
-        sure = False
+        sure = looked = False
         from_pc: list[np.ndarray] | None = None
         text: str | None = None  # what was said up to the current pause
         for frame in frames:
@@ -483,7 +515,18 @@ class Ears:
                 # Not later: a friend without headphones sends the user's own voice back a moment after he spoke.
                 from_pc = self.pc_sound(PC_CONTEXT) if woken else []
             if not sure and total >= 0.4 and (score >= SURE_THRESHOLD or total >= CONFIRM_AFTER):
-                if score < SURE_THRESHOLD:
+                if woken and self.strict:
+                    last_look = total >= CONFIRM_AFTER
+                    if looked and not last_look:
+                        continue
+                    looked = True
+                    if not self._really_named(np.concatenate(heard), score if last_look else 0.0, transcribe):
+                        if not last_look:
+                            continue  # maybe the end of the word is still missing
+                        self.trailing = silence
+                        self.heard, self.new_frames = heard, len(heard) - already
+                        return None
+                elif score < SURE_THRESHOLD:
                     first = (self.check or transcribe)(np.concatenate(heard))
                     if not self._named(first) and not (score >= SOUNDS_LIKE_THRESHOLD and (SOUNDS_LIKE.match(first) or own_voice.his_name(first) or like_jarvis(first, 0.6))):
                         self.trailing = silence
@@ -497,7 +540,7 @@ class Ears:
                 on_wake()
             # Even after very little speech, because "Jarvis, clip" is a whole command.
             if sure and silence >= check_after and text is None:
-                text = self.as_jarvis(transcribe(np.concatenate(heard)), named >= SURE_THRESHOLD)
+                text = self._written(heard, named, woken, transcribe)
                 if is_complete(text):
                     return text
             said_more = bool(text and re.search(r"\w", re.split(NAME, text)[-1]))
@@ -508,7 +551,7 @@ class Ears:
             patience = end_after + (THINKING if text and said_more and UNFINISHED.search(text) else 0.0) if speech >= MIN_SPEECH or said_more else START_TIMEOUT
             if silence >= patience or total >= MAX_COMMAND:
                 break
-        return self.as_jarvis(transcribe(np.concatenate(heard)), named >= SURE_THRESHOLD) if text is None else text
+        return self._written(heard, named, woken, transcribe) if text is None else text
 
 
 SPEECH = "nemo-parakeet-tdt-0.6b-v2"
@@ -588,6 +631,19 @@ class Transcriber:
             return self.aside(audio)
         finally:
             self.hints.on = True
+
+    def ways(self, audio: np.ndarray) -> Iterator[str]:
+        """What is said in a recording, listened to in different ways, without hints."""
+        ways = (own_voice.way() if self.way is None else self.way, own_voice.AS_IS, "faster", "brighter and faster")
+        for way in dict.fromkeys(ways):
+            if self.hints:
+                self.hints.on = False
+            try:
+                text = self._write(audio, way)
+            finally:
+                if self.hints:
+                    self.hints.on = True
+            yield text
 
     def expect_answer(self, asked: bool) -> None:
         """After "Should I ...?", a short yes or no is easily misheard."""

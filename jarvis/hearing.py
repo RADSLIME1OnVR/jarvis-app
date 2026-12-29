@@ -19,6 +19,7 @@ OPENINGS = (
     "quiz me on my", "test me on my", "what time is it in", "how many days until", "remind me", "add milk to my shopping list", "what's on my shopping list", "flip a coin", "roll a dice", "roll two dice", "pick a number", "what should I play",
     "learn what I like from my YouTube", "read this to me", "what's new in", "who just messaged me", "read my messages", "read my last message", "what did I miss", "start recording", "stop recording", "mark that", "that was funny", "give me title ideas for",
     "I'm stuck", "I need a hint", "give me a hint", "another hint", "I give up", "tell me a joke", "search for the best", "how do I beat", "lock the computer", "close everything", "turn the volume up", "turn the volume down", "make a backup",
+    "rig this character", "make a rig for my character", "make a rig in Blender", "make him walk", "make him run", "make him wave", "make him jump", "add a cube in Blender", "make a mannequin", "remove the rig", "undo in Blender", "export it as FBX", "rest pose", "open Blender",
     "I'm sick", "I'm better", "happy Christmas, bro", "merry Christmas, bro", "thanks, bro", "what's up, bro", "no, I said", "did you mean", "how much battery", "empty the trash", "log out", "focus for", "screen time",
 )  # fmt: skip
 # Whole commands that mean the same however they are misheard. Only those that are easy to undo.

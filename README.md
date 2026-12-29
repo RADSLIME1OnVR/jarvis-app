@@ -154,6 +154,7 @@ Games to play with him:
 
 Experimental (new, may still change; each has a switch on the Experimental page):
 
+- Blender: select your character and say "rig this character". He finds the joints, puts bones in and attaches them, for models with two arms and two legs and for blocky ones made of separate boxes. Then "make him walk", "run", "wave" or "jump" to try it, "rest pose" to stop, "remove the rig" to start over. "Make a mannequin" gives you a test character, and "make me a rig" one for a person without a character. The feet follow the foot controls; "turn on the arm controls" does the same for the hands. Hands are one bone, so no fingers yet, and animals with four legs don't work. For building: "add a cube", "make it bigger", "make it red", "turn it 30 degrees", "smooth it", "mirror it", "undo", "save", "render", "export it for Unity", "import my newest model", each with "in Blender" unless Blender is in front. The first time he puts a small starter into Blender's own startup folder (`jarvis_start_here.py`), so an open Blender has to start once more.
 - Lists: "Jarvis, add milk and eggs to my shopping list", "what's on my to-do list?", "cross off milk from my shopping list", "clear my shopping list"
 - Math and units: "what's 15 percent of 80?", "12 times 7", "how many ounces in 2 pounds?", "70 fahrenheit in celsius"
 - Let him pick: "flip a coin", "roll two dice", "pick pizza or tacos", "what should I play?" (one of your installed Steam games, rather one you left alone for a while)
