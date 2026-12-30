@@ -1,4 +1,4 @@
-// The window: above everything, also full-screen games. Clicks and keys go through it.
+// The window: above everything, also full-screen games. Clicks and keys go through it, except on the X.
 import QtQuick 2.15
 import QtQuick.Window 2.15
 import org.kde.layershell 1.0 as LayerShell
@@ -37,5 +37,31 @@ Window {
         poses: JSON.parse(window.given[window.given.length - 1])
         opacity: shown || watching ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 220 } }
+    }
+
+    // The X, which turns him off. It needs a distance from the edges, so on an older KDE without that there is none.
+    Window {
+        id: closing
+        readonly property real big: Math.round(26 * Math.max(0.85, window.size))
+        readonly property real left: (window.across < 0.5 ? 0 : window.across > 0.5 ? Screen.width - window.width : (Screen.width - window.width) / 2) + panel.x + (panel.corner ? panel.corner.closeX : 0) * window.size - big / 2
+        readonly property real up: panel.y + (panel.corner ? panel.corner.closeY : 0) * window.size - big / 2       // from the top of the other window
+        readonly property bool possible: LayerShell.Window.margins !== undefined
+        function settle() {
+            if (possible) LayerShell.Window.margins = { left: Math.round(left), right: 0, top: window.onTop ? Math.round(up) : 0, bottom: window.onTop ? 0 : Math.round(window.height - up - big) }
+        }
+        onLeftChanged: settle()
+        onUpChanged: settle()
+        Component.onCompleted: settle()
+        Connections { target: window; function onHeightChanged() { closing.settle() } }
+        LayerShell.Window.scope: "jarvis"
+        LayerShell.Window.layer: LayerShell.Window.LayerOverlay
+        LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
+        LayerShell.Window.exclusionZone: -1
+        LayerShell.Window.anchors: (window.onTop ? LayerShell.Window.AnchorTop : LayerShell.Window.AnchorBottom) | LayerShell.Window.AnchorLeft
+        flags: Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus
+        color: "transparent"
+        width: big; height: big
+        visible: possible && panel.shown && !!panel.corner && window.visible && panel.opacity > 0.3     // after the other one, so it is on top
+        CloseX { anchors.fill: parent; accent: panel.corner ? panel.corner.color : "white"; onHoveredChanged: panel.hold(hovered); onClicked: Qt.exit(7) }
     }
 }

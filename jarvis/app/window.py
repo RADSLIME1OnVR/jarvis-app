@@ -65,6 +65,7 @@ class Bridge(QObject):
         self._test, self._test_began, self._spoke = "", 0.0, False
         self._reading: dict = {"step": ""}
         self._reader: QProcess | None = None
+        self._opened = time.time()
         self._timer = QTimer(self, interval=250)
         self._timer.timeout.connect(self._look)
         self._timer.start()
@@ -76,6 +77,9 @@ class Bridge(QObject):
         if (known := (self.facts, self.chatNotes)) != self._known:  # he learns while the window is open
             self._known = known
             self.learned.emit()
+        if background.closed_since(self._opened):  # with the X on his chat bar
+            QGuiApplication.quit()
+            return
         now = state.read() or {}
         now["running"] = bool(now)
         if self._starting:
@@ -135,6 +139,12 @@ class Bridge(QObject):
     def stop(self) -> None:
         background.stop()
         self._asked, self._coming = time.monotonic(), False
+
+    @Slot()
+    def closeAll(self) -> None:
+        """Turn him off and close this window. He still starts with the PC, if that is on."""
+        background.close_all()
+        QGuiApplication.quit()
 
     @Slot()
     def toggleMute(self) -> None:

@@ -102,12 +102,23 @@ ApplicationWindow {
             AbstractButton {
                 id: mute
                 enabled: !!doing.running && !doing.lesson
-                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 8 }
+                anchors { left: parent.left; right: parent.horizontalCenter; bottom: parent.bottom; margins: 8; rightMargin: 3 }
                 height: 32; opacity: enabled ? 1 : 0.4
                 onClicked: jarvis.toggleMute()
-                Accessible.name: contentItem.text
+                Accessible.name: contentItem.text + " the microphone"
                 background: Rectangle { radius: look.round; color: mute.hovered ? look.line : "transparent"; border { width: mute.visualFocus ? 2 : 1; color: mute.visualFocus ? "white" : look.line } }
-                contentItem: Text { text: doing.muted ? "Unmute the microphone" : "Mute the microphone"; color: look.text; font.pixelSize: 13; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                contentItem: Text { text: doing.muted ? "Unmute" : "Mute"; color: look.text; font.pixelSize: 13; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                HoverHandler { cursorShape: Qt.PointingHandCursor }
+            }
+            AbstractButton {        // the window's own X only closes the window, and he goes on listening
+                id: closing
+                anchors { left: parent.horizontalCenter; right: parent.right; bottom: parent.bottom; margins: 8; leftMargin: 3 }
+                height: 32
+                onClicked: jarvis.closeAll()
+                Accessible.name: "Turn " + window.he + " off and close this window"
+                ToolTip { visible: closing.hovered; delay: 400; text: closing.Accessible.name }
+                background: Rectangle { radius: look.round; color: closing.hovered ? "#c0392b" : "transparent"; border { width: closing.visualFocus ? 2 : 1; color: closing.visualFocus ? "white" : closing.hovered ? "#c0392b" : look.line } }
+                contentItem: Text { text: "Close"; color: closing.hovered ? "white" : look.text; font.pixelSize: 13; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
             }
         }

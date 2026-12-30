@@ -114,3 +114,56 @@ def test_any_size_and_spot(panel):
     first = panel.program
     assert panel.start("30% 10%", size=1.5) == "" and panel.program is first
     assert panel.start("somewhere", size="big") == "" and panel.program.args[-5] == "1.00" and panel.program.args[-3] == "bottom"
+
+
+def test_the_x_on_the_chat_bar_closes_him(monkeypatch, tmp_path):
+    """It ends the panel with its own number. Any other end, such as KDE restarting, must not turn him off."""
+    import sys
+    import threading
+
+    from jarvis import screen
+
+    for number, closes in ((screen.CLOSED, True), (0, False), (1, False)):
+        panel, clicked = screen.Screen(), threading.Event()
+        panel.closed = clicked.set
+        started = screen.queue.Queue()
+        thread = threading.Thread(target=panel._run, args=([sys.executable, "-c", f"import time; time.sleep(0.2); raise SystemExit({number})"], started))
+        thread.start()
+        panel.program, panel.place = started.get(), "bottom"
+        thread.join(5)
+        assert clicked.is_set() is closes and (panel.place == "") is closes
+
+
+def test_the_panel_outlives_the_thread_that_started_it(monkeypatch, tmp_path):
+    """setpriv ends it with the thread that made it, and after a move that thread is over right away."""
+    import shutil
+    import threading
+    import time
+
+    from jarvis import screen
+
+    if not shutil.which("setpriv"):
+        return
+    fake = tmp_path / "qml6"
+    fake.write_text("#!/bin/sh\nexec sleep 20\n")
+    fake.chmod(0o755)
+    monkeypatch.setattr(screen, "_qml", lambda: str(fake))
+    monkeypatch.setattr(screen, "NEWS", tmp_path / "news")
+    panel = screen.Screen()
+    thread = threading.Thread(target=panel.start)
+    thread.start()
+    thread.join()
+    time.sleep(0.3)
+    assert panel.on()
+    panel.stop()
+
+
+def test_closing_everything_also_closes_the_window(monkeypatch, tmp_path):
+    from jarvis import background
+
+    monkeypatch.setattr(background, "CLOSED", tmp_path / "closed")
+    stopped = []
+    monkeypatch.setattr(background, "stop", lambda: stopped.append(True))
+    assert not background.closed_since(0)
+    background.close_all()
+    assert stopped and background.closed_since(0) and not background.closed_since(9e12)

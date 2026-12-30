@@ -39,6 +39,7 @@ from .typing import CannotType, press_shortcut, type_text
 EXAMPLE = "Discord" if WINDOWS else "Vesktop"
 panel = screen.Screen(lambda problem: print(problem, flush=True))
 sight.out_of_the_way = panel.aside
+panel.closed = background.close_all
 
 
 DONE, ANSWER, ALERT = 0, 1, 2  # how much a message matters: something he did, something to read, something to react to

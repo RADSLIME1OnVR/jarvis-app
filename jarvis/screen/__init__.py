@@ -5,6 +5,7 @@ It is drawn by Qt, which KDE itself runs on, as a separate program. When the pan
 
 import json
 import os
+import queue
 import re
 import shutil
 import subprocess
@@ -29,6 +30,7 @@ THEMES = ("tenna", "jarvis", "ultron")
 CALLED = {"iron man": "jarvis", "ironman": "jarvis"}  # other names for them
 INSTALL = "sudo pacman -S --needed qt6-declarative layer-shell-qt"
 HIDES = 0.6  # seconds until the panel has read that it should go, and has faded out
+CLOSED = 7  # what the panel ends with when the user clicked its X
 STAYS = 30  # seconds an answer stays while he waits for a reply
 
 NAME = r"(?:(?:the |your |my )?(?:iron man |jarvis |animated )?(?:screen|display|hud|h u d|interface|panel))"
@@ -114,6 +116,7 @@ def _season() -> dict[str, str]:
 class Screen:
     def __init__(self, problem: Callable[[str], None] = print) -> None:
         self.problem = problem
+        self.closed: Callable[[], None] = lambda: None  # what a click on the X does
         self.program: subprocess.Popen | None = None
         self.news = {"number": 0, "mode": "off", "heard": "", "reply": ""}
         self.told = 0.0
@@ -157,18 +160,30 @@ class Screen:
             # setpriv ends the panel together with Jarvis, also when he crashes.
             tie = ["setpriv", "--pdeathsig", "TERM"] if shutil.which("setpriv") else []
             command = [*tie, qml, str(QML), "--", *words]
-        self.program = subprocess.Popen(
-            command,
-            env=os.environ | {"QML_XHR_ALLOW_FILE_READ": "1"} | ({} if WINDOWS else {"QT_QPA_PLATFORM": "wayland"}),
-            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, **QUIET,
-        )  # fmt: skip
-        threading.Thread(target=self._watch, args=(self.program,), daemon=True).start()
+        started: queue.Queue[subprocess.Popen | OSError] = queue.Queue()
+        # Not from here: setpriv ends the panel as soon as the thread that started it is over.
+        threading.Thread(target=self._run, args=(command, started), daemon=True).start()
+        if isinstance(program := started.get(), OSError):
+            raise program
+        self.program = program
 
-    def _watch(self, program: subprocess.Popen) -> None:
-        """Pass on its complaints, which also keeps its output from filling up."""
+    def _run(self, command: list[str], started: queue.Queue) -> None:
+        """Start the panel, and pass on its complaints, which also keeps its output from filling up."""
+        try:
+            program = subprocess.Popen(
+                command,
+                env=os.environ | {"QML_XHR_ALLOW_FILE_READ": "1"} | ({} if WINDOWS else {"QT_QPA_PLATFORM": "wayland"}),
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, **QUIET,
+            )  # fmt: skip
+        except OSError as error:
+            return started.put(error)
+        started.put(program)
         for line in program.stderr:
             if text := line.decode(errors="replace").strip():
                 self.problem(f"Screen: {text}")
+        if program.wait() == CLOSED and program is self.program:
+            self.place = ""  # so it isn't started again
+            self.closed()
 
     def stop(self) -> None:
         if self.on():

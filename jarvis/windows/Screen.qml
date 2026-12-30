@@ -1,4 +1,4 @@
-// The window on Windows: above everything but games in exclusive full screen. Clicks and keys go through it.
+// The window on Windows: above everything but games in exclusive full screen. Clicks and keys go through it, except on the X.
 import QtQuick
 import QtQuick.Window
 import "../screen"
@@ -28,4 +28,15 @@ Window {
         Behavior on opacity { NumberAnimation { duration: 220 } }
     }
     readonly property string themeName: theme
+
+    Window {        // the X, which turns him off
+        readonly property real big: Math.round(26 * Math.max(0.85, window.size))
+        flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus | Qt.Tool
+        color: "transparent"
+        width: big; height: big
+        x: window.x + panel.x + (panel.corner ? panel.corner.closeX : 0) * window.size - big / 2
+        y: window.y + panel.y + (panel.corner ? panel.corner.closeY : 0) * window.size - big / 2
+        visible: panel.shown && !!panel.corner && panel.opacity > 0.3     // after the other one, so it is on top
+        CloseX { anchors.fill: parent; accent: panel.corner ? panel.corner.color : "white"; onHoveredChanged: panel.hold(hovered); onClicked: Qt.exit(7) }
+    }
 }

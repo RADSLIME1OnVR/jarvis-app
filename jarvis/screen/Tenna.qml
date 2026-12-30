@@ -6,7 +6,7 @@ Item {
     id: show
     property var panel
     // Where decorations go. His own pictures move their heads, so only the drawing gets a hat.
-    readonly property var deco: ({ from: sign.x + sign.width + 12, to: width - 22, level: box.y - 5, hatX: 118, hatY: height - 236, hatSize: pictures ? 0 : 1 })
+    readonly property var deco: ({ from: sign.x + sign.width + 12, to: width - 22, level: box.y - 5, hatX: 118, hatY: height - 236, hatSize: pictures ? 0 : 1, closeX: width - 16, closeY: box.y - 22, color: "#ffe14d" })
     readonly property bool listening: panel.mode === "listening"
     readonly property bool thinking: panel.mode === "thinking"
     readonly property bool talking: panel.mode === "done" && talk.running

@@ -29,6 +29,7 @@ HUNG = 3  # what he ends with when he stopped himself
 
 KEEPER = RUNTIME / "jarvis.keeper"  # the number of `jarvis keep`
 KNOWN = DATA_HOME / "jarvis" / "background"  # exists once he was set up to start with the PC, so a no to that stays a no
+CLOSED = RUNTIME / "jarvis.closed"  # touched when the user closes all of him, his window too
 MINE = bool(os.environ.pop(MARK, ""))  # not for the programs he opens
 
 _beat = time.monotonic()
@@ -138,6 +139,19 @@ def stop() -> bool:
     except (OSError, ValueError):
         pass
     return not WINDOWS and coming() and _systemctl("stop", "--no-block", UNIT)
+
+
+def close_all() -> None:
+    """Turn him off, and have his window close too, if it is open."""
+    CLOSED.touch()
+    stop()
+
+
+def closed_since(when: float) -> bool:
+    try:
+        return CLOSED.stat().st_mtime > when
+    except OSError:
+        return False
 
 
 def starts_with_pc() -> bool:

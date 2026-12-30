@@ -393,7 +393,7 @@ Ask "Jarvis, what channel am I in?", "what server is this?" or "who am I talking
 
 Say **"Jarvis, turn on your screen"** for an animated panel that shows when he is listening, what he heard and what he answers. "Turn off your screen" hides it again. He remembers your choice. **How often he pops up** on the Look page is on "Less" at first: he shows answers, questions and problems, but not that he is listening or that he opened an app.
 
-- It only appears while something is happening, and clicks go straight through it.
+- It only appears while something is happening, and clicks go straight through it. Only the X in its corner can be clicked: it turns him off completely and closes his window too. "Close" at the bottom left of his window does the same, while the X of the window itself leaves him listening. Older KDE versions (Plasma 5) don't show the X on the bar.
 - It replaces his normal popups while it is on.
 - In gaming mode it closes completely, so it doesn't use anything. To keep it in games: `jarvis set animated_in_games true`
 - To move or resize it: on the Look page, drag him to any spot in the small picture of your screen, and use the slider "How big he is". By voice: "Jarvis, move the chat bar to the top left", "Jarvis, make yourself smaller", "make yourself normal size". In a terminal: `jarvis set place "top right"` or `"30% 10%"` (from the left and from the top), and `jarvis set size 0.75`.

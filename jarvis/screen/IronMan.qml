@@ -4,7 +4,7 @@ import QtQuick 2.15
 Item {
     id: iron
     property var panel
-    readonly property var deco: ({ from: 224, to: width - 58, level: 9, hatX: 104, hatY: height / 2 - 72, hatSize: 0.95 })   // where decorations go
+    readonly property var deco: ({ from: 224, to: width - 58, level: 9, hatX: 104, hatY: height / 2 - 72, hatSize: 0.95, closeX: width - 10, closeY: 24, color: "#5fd4ff" })   // where decorations go
     readonly property bool busy: panel.mode === "thinking"
     readonly property bool listening: panel.mode === "listening"
     readonly property color glow: busy ? "#ffb347" : "#5fd4ff"

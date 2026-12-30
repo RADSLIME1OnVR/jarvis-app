@@ -31,6 +31,10 @@ Item {
         if (!stays) hide.restart()
     }
 
+    // Where the X goes, and it stays while the mouse is on it.
+    readonly property var corner: drawing.item ? drawing.item.deco : null
+    function hold(wanted) { if (!stays) { hide.stop(); if (!wanted) { hide.interval = 4000; hide.restart() } } }
+
     function read() {
         var request = new XMLHttpRequest()
         request.onreadystatechange = function() {
